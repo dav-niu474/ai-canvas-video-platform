@@ -26,7 +26,7 @@ export default function Timeline({ project, update, jumpNode }: {
   const clips = project.clips
   const total = Math.max(14, ...clips.map(c => c.start + c.duration)) + 2
   const PX = Math.max(64, Math.floor((win.w - 168 - 24) / total))
-  const ROW_H = Math.max(78, Math.min(230, Math.floor((win.h - 64 - 318 - 34) / 4)))
+  const ROW_H = Math.max(84, Math.min(148, Math.floor((win.h - 64 - 318 - 34) / 4)))
   const selected = clips.find(c => c.id === sel)
 
   useEffect(() => {

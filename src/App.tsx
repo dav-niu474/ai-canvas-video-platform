@@ -37,10 +37,10 @@ export default function App() {
   const [store, setStore] = useState<Store>(load)
   const qs = new URLSearchParams(location.search)
   const [projectId, setProjectId] = useState<string | null>(qs.get('view') ? store.projects[0]?.id ?? null : null)
-  const [mode, setMode] = useState<Mode>((qs.get('view') as Mode) || 'canvas')
+  const [mode, setMode] = useState<Mode>(['canvas','board','timeline'].includes(qs.get('view')||'') ? qs.get('view') as Mode : 'canvas')
   const [showProviders, setShowProviders] = useState(qs.get('view') === 'providers')
-  const [showAgent, setShowAgent] = useState(false)
-  const [showPalette, setShowPalette] = useState(false)
+  const [showAgent, setShowAgent] = useState(qs.get('view') === 'agent')
+  const [showPalette, setShowPalette] = useState(qs.get('view') === 'palette')
   const [toast, setToast] = useState('')
   const [saved, setSaved] = useState(false)
   const [showTemplates, setShowTemplates] = useState(false)
@@ -91,6 +91,11 @@ export default function App() {
             </article>
           )
         })}
+      </div>
+      <div className="home-entries">
+        {[['Agent 创作','导演助手提案拆分镜','agent'],['图片创作','关键帧与参考图编辑','canvas'],['视频创作','镜头生成与时间线交付','timeline'],['音频创作','配音与背景音乐','canvas']].map(([t,d,m])=>(
+          <button key={t} className="home-entry" onClick={()=>{ if(store.projects[0]){ setProjectId(store.projects[0].id); setMode(m==='agent'?'canvas':m as Mode); if(m==='agent') setShowAgent(true) } }}>
+            <strong>{t}</strong><span>{d}</span></button>))}
       </div>
       <footer className="home-foot muted">生成为 Muse 验证/模拟通道并明确标注，未冒充真实供应商生成。供应商密钥只存本地浏览器。</footer>
       {showProviders && <Providers store={store} setStore={setStore} close={() => setShowProviders(false)} notify={notify} />}
@@ -151,7 +156,7 @@ function Canvas({ project, update, store, notify }: {
   project: Project; update: (p: Project) => void; store: Store; notify: (m: string) => void
 }) {
   const [vp, setVp] = useState({ x: 40, y: 30, k: 0.85 })
-  const [sel, setSel] = useState('')
+  const [sel, setSel] = useState(new URLSearchParams(location.search).get('view') === 'panel' ? (project.nodes.find(n=>n.type==='image')?.id || '') : '')
   const [history, setHistory] = useState<string[]>([])
   const [future, setFuture] = useState<string[]>([])
   const [queue, setQueue] = useState<string[]>([])
@@ -434,7 +439,7 @@ function NodePanel({ node, project, commit, store, upstream, generate, close, no
   return (
     <div className="node-panel canvas-ui">
       <div className="np-head">
-        <strong>{NODE_LABEL[node.type]} · {node.title}</strong>
+        <span className="np-kind">{NODE_LABEL[node.type]}生成</span><strong>{node.title}</strong>
         <span className="muted">{provider?.name} / {node.model}{provider?.apiKey ? '' : ' · 未配密钥，验证/模拟生成'}</span>
         <span className="spacer" />
         <button className="mini" onClick={() => setAdvanced(a => !a)}>{advanced ? '收起高级' : '高级属性'}</button>
@@ -477,7 +482,7 @@ function NodePanel({ node, project, commit, store, upstream, generate, close, no
           )}
         </div>
         <span className="spacer" />
-        <button className="btn primary round" onClick={generate} disabled={node.status === 'generating'}>
+        <button className="btn generate-btn" onClick={generate} disabled={node.status === 'generating'}>
           {node.status === 'generating' ? '生成中…' : '生成'}
         </button>
       </div>
