@@ -8,8 +8,6 @@ const TRACKS: { id: Track; label: string; icon: string; hint: string }[] = [
   { id: 'music', label: '音乐轨', icon: '♪', hint: '+ 音乐' },
   { id: 'subtitle', label: '字幕轨', icon: '▤', hint: '+ 字幕' },
 ]
-const PX = 64 // px per second
-const ROW_H = 64
 
 export default function Timeline({ project, update, jumpNode }: {
   project: Project
@@ -21,10 +19,14 @@ export default function Timeline({ project, update, jumpNode }: {
   const [playing, setPlaying] = useState(false)
   const [muted, setMuted] = useState<Record<string, boolean>>({})
   const [msg, setMsg] = useState('')
+  const [win, setWin] = useState({ w: window.innerWidth, h: window.innerHeight })
+  useEffect(() => { const h = () => setWin({ w: window.innerWidth, h: window.innerHeight }); window.addEventListener('resize', h); return () => window.removeEventListener('resize', h) }, [])
   const raf = useRef(0)
   const last = useRef(0)
   const clips = project.clips
   const total = Math.max(14, ...clips.map(c => c.start + c.duration)) + 2
+  const PX = Math.max(64, Math.floor((win.w - 168 - 24) / total))
+  const ROW_H = Math.max(78, Math.min(230, Math.floor((win.h - 64 - 318 - 34) / 4)))
   const selected = clips.find(c => c.id === sel)
 
   useEffect(() => {
@@ -175,6 +177,11 @@ export default function Timeline({ project, update, jumpNode }: {
           <button className="btn" onClick={subtitlesFromVoice}>台词生成字幕</button>
           <button className="btn" onClick={exportDraft}>导出剪映草稿 JSON</button>
           <button className="btn primary" onClick={exportWebm}>导出 WebM</button>
+        </div>
+        <div className="tl-summary">
+          <span><strong className="mono">{(total - 2).toFixed(1)}s</strong> 成片时长</span>
+          <span><strong className="mono">{clips.length}</strong> 片段 · 四轨</span>
+          <span className="muted">点片段编辑时长/音量/转场，拖边缘裁剪，播放头处可分割</span>
         </div>
         {selected && (
           <div className="tl-clip-editor">

@@ -76,13 +76,13 @@ const node = (p: Partial<CNode> & { type: NodeType; title: string; x: number; y:
   annotations: [], versions: [], status: 'idle', ...p,
 })
 
-export function seedProject(name = '雨夜便利店 · 短片'): Project {
-  const t = node({ type: 'text', title: '故事梗概', x: 60, y: 80, order: 0, prompt: '雨夜便利店，女孩撑透明伞回头，暖光与湿街道。', content: '雨夜便利店，女孩撑透明伞回头。' })
-  const s = node({ type: 'storyboard', title: '分镜 1 · 开场', x: 380, y: 60, order: 1, duration: 4, shot: '全景', prompt: '雨夜街道全景，便利店暖光，女孩入画。' })
-  const img = node({ type: 'image', title: '关键帧', x: 700, y: 60, order: 2, aspect: '9:16', prompt: '半写实 3D CG，透明伞，奶油针织开衫，电影感暖光。' })
-  const v = node({ type: 'video', title: '镜头 1 视频', x: 1020, y: 60, order: 3, duration: 5, aspect: '9:16', prompt: '女孩缓慢回头看向镜头，雨丝与倒影。' })
-  const a = node({ type: 'audio', title: '旁白配音', x: 700, y: 360, order: 4, duration: 4, prompt: '那天雨下得很大，她却记得回头。' })
-  const sticky = node({ type: 'sticky', title: '导演备注', x: 380, y: 360, content: '全片暖光，雨声压低，结尾留白。' })
+export function seedProject(name = '示例工程 · 雨夜来信'): Project {
+  const t = node({ type: 'text', title: '剧本梗概', x: 40, y: 300, order: 0, prompt: '雨夜，便利店店员收到一封来自十年前的信，决定去赴约。', content: '雨夜，便利店店员收到一封来自十年前的信，决定去赴约。' })
+  const s = node({ type: 'storyboard', title: '分镜 1 · 开场', x: 460, y: 260, order: 1, duration: 4, shot: '景别未定', prompt: '雨夜街道，便利店暖光溢出，店员推门望向雨幕。' })
+  const img = node({ type: 'image', title: '关键帧', x: 880, y: 260, order: 2, aspect: '16:9', prompt: '半写实 3D CG，透明伞，奶油针织开衫，电影感暖光。' })
+  const v = node({ type: 'video', title: '镜头 1 视频', x: 1300, y: 260, order: 3, duration: 5, aspect: '16:9', prompt: '女孩缓慢回头看向镜头，雨丝与街道倒影。' })
+  const sticky = node({ type: 'sticky', title: '导演备注', x: 460, y: 640, order: 4, content: '全片冷蓝雨幕 + 暖黄灯光，镜头运动克制，人物不看镜头。' })
+  const a = node({ type: 'audio', title: '旁白配音', x: 880, y: 640, order: 5, duration: 4, prompt: '那天雨下得很大，她却记得回头。' })
   const clips: Clip[] = [
     { id: uid(), track: 'video', title: '分镜 1 · 开场', start: 0, duration: 4, nodeId: s.id, volume: 100, fadeIn: 0, fadeOut: 0, transition: '硬切', text: '', hue: 215 },
     { id: uid(), track: 'video', title: '镜头 1 视频', start: 4, duration: 5, nodeId: v.id, volume: 100, fadeIn: 0, fadeOut: 0, transition: '叠化', text: '', hue: 265 },
@@ -90,11 +90,11 @@ export function seedProject(name = '雨夜便利店 · 短片'): Project {
   ]
   return {
     id: uid(), name, hue: 222, updatedAt: Date.now(),
-    nodes: [t, s, img, v, a, sticky],
+    nodes: [t, s, img, v, sticky, a],
     edges: [
       { id: uid(), from: t.id, to: s.id }, { id: uid(), from: s.id, to: img.id },
-      { id: uid(), from: img.id, to: v.id }, { id: uid(), from: sticky.id, to: v.id },
-      { id: uid(), from: s.id, to: a.id },
+      { id: uid(), from: img.id, to: v.id }, { id: uid(), from: sticky.id, to: s.id },
+      { id: uid(), from: s.id, to: a.id }, { id: uid(), from: img.id, to: a.id },
     ],
     clips,
   }

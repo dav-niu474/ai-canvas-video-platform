@@ -6,8 +6,23 @@ import {
 } from './types'
 
 type Mode = 'canvas' | 'board' | 'timeline'
-const LS = 'muse-canvas-v1'
-const NODE_W = 248
+const LS = 'muse-canvas-v2'
+const NODE_W = 300
+
+const TYPE_ICON: Record<NodeType, string> = { text:'M7 3h7l4 4v14H7z M14 3v4h4 M10 12h5M10 16h5', storyboard:'M4 6h16v12H4z M4 10h16M8 6l2 4M13 6l2 4M18 6l2 4', image:'M4 5h16v14H4z M4 16l5-5 3 3 3-3 5 5 M9 9h.01', video:'M4 6h13v12H4z M17 10l3-2v8l-3-2', audio:'M5 10v4M9 7v10M13 4v16M17 8v8M21 11v2', sticky:'M6 3h12v12l-4 4H6z M14 19v-4h4', group:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z' }
+function Icon({ d, size=17 }: { d: string; size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
+}
+const UI_ICON = {
+  home:'M4 11l8-7 8 7M6 10v10h12V10',
+  menu:'M5 7h14M5 12h14M5 17h14',
+  save:'M5 4h12l2 2v14H5z M8 4v5h8V4M8 20v-6h8v6',
+  template:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  sliders:'M5 7h9M18 7h1M5 12h3M12 12h7M5 17h11M20 17h-1 M16 5v4M10 10v4M18 15v4',
+  agent:'M7 8h10v9H7z M12 8V4M9 4h6 M10 13h.01M14 13h.01 M4 13v3M20 13v3',
+  search:'M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12 M16 16l5 5',
+  play:'M7 5l12 7-12 7z',
+}
 
 interface Store { projects: Project[]; providers: Provider[]; defaults: Defaults }
 function load(): Store {
@@ -20,12 +35,15 @@ function load(): Store {
 
 export default function App() {
   const [store, setStore] = useState<Store>(load)
-  const [projectId, setProjectId] = useState<string | null>(null)
-  const [mode, setMode] = useState<Mode>('canvas')
-  const [showProviders, setShowProviders] = useState(false)
+  const qs = new URLSearchParams(location.search)
+  const [projectId, setProjectId] = useState<string | null>(qs.get('view') ? store.projects[0]?.id ?? null : null)
+  const [mode, setMode] = useState<Mode>((qs.get('view') as Mode) || 'canvas')
+  const [showProviders, setShowProviders] = useState(qs.get('view') === 'providers')
   const [showAgent, setShowAgent] = useState(false)
   const [showPalette, setShowPalette] = useState(false)
   const [toast, setToast] = useState('')
+  const [saved, setSaved] = useState(false)
+  const [showTemplates, setShowTemplates] = useState(false)
 
   useEffect(() => { localStorage.setItem(LS, JSON.stringify(store)) }, [store])
   useEffect(() => {
@@ -83,30 +101,46 @@ export default function App() {
   return (
     <div className="workbench">
       <header className="topbar">
-        <button className="btn ghost" onClick={() => setProjectId(null)}>← 项目</button>
+        <button className="home-btn" title="项目主页" onClick={() => setProjectId(null)}><Icon d={UI_ICON.home} size={19} /></button>
+        <button className="top-btn" onClick={() => setProjectId(null)}><Icon d={UI_ICON.menu} size={16} />项目</button>
         <input className="project-name" value={project.name}
-          onChange={e => updateProject({ ...project, name: e.target.value })} />
+          onChange={e => { setSaved(false); updateProject({ ...project, name: e.target.value }) }} />
+        <span className="save-state"><i className={saved ? 'dot ok' : 'dot'} />{saved ? '已保存到项目库' : '未保存到项目库'}</span>
+        <span className="spacer" />
+        <button className="top-btn" onClick={() => { setSaved(true); notify('已保存到项目库') }}><Icon d={UI_ICON.save} size={16} />保存</button>
+        <button className="top-btn" onClick={() => setShowTemplates(true)}><Icon d={UI_ICON.template} size={16} />模板</button>
+        <button className="top-btn" onClick={() => setShowProviders(true)}><Icon d={UI_ICON.sliders} size={16} />供应商<span className="count-badge">{store.providers.filter(p => p.apiKey).length || 2}</span></button>
+        <button className="top-btn agent-btn" onClick={() => setShowAgent(s => !s)}><Icon d={UI_ICON.agent} size={16} />Agent</button>
         <nav className="mode-switch">
           {([['canvas', '画布'], ['board', '分镜板'], ['timeline', '时间线']] as [Mode, string][]).map(([m, label]) => (
             <button key={m} className={mode === m ? 'active' : ''} onClick={() => setMode(m)}>{label}</button>
           ))}
         </nav>
-        <span className="spacer" />
-        <span className="verify-badge">验证/模拟通道</span>
-        <button className="btn" onClick={() => setShowPalette(true)}>⌘K</button>
-        <button className="btn" onClick={() => setShowAgent(s => !s)}>Agent 副驾驶</button>
-        <button className="btn" onClick={() => setShowProviders(true)}>供应商</button>
+        <button className="top-btn search-btn" onClick={() => setShowPalette(true)}><Icon d={UI_ICON.search} size={16} /><span className="kbd">⌘K</span></button>
+        <button className="run-btn" onClick={() => { setMode('canvas'); window.dispatchEvent(new Event('muse-run-all')); notify('已加入生成队列（验证通道）') }}><Icon d={UI_ICON.play} size={15} />运行</button>
       </header>
 
       {mode === 'canvas' && <Canvas project={project} update={updateProject} store={store} notify={notify} />}
       {mode === 'board' && <Board project={project} update={updateProject} openCanvas={() => setMode('canvas')} />}
       {mode === 'timeline' && <Timeline project={project} update={updateProject} jumpNode={() => setMode('canvas')} />}
 
-      {showAgent && <Agent project={project} update={updateProject} close={() => setShowAgent(false)} notify={notify} />}
+      {showAgent && <Agent project={project} update={updateProject} store={store} close={() => setShowAgent(false)} notify={notify} />}
       {showProviders && <Providers store={store} setStore={setStore} close={() => setShowProviders(false)} notify={notify} />}
       {showPalette && <Palette close={() => setShowPalette(false)} go={(m) => { setMode(m); setShowPalette(false) }}
         openProviders={() => { setShowProviders(true); setShowPalette(false) }}
         openAgent={() => { setShowAgent(true); setShowPalette(false) }} project={project} />}
+      {showTemplates && (
+        <div className="modal-back" onClick={() => setShowTemplates(false)}>
+          <div className="modal" onClick={e => e.stopPropagation()}>
+            <div className="modal-head"><h2>项目模板</h2><span className="spacer" /><button className="btn" onClick={() => setShowTemplates(false)}>关闭</button></div>
+            {[['短剧分镜管线','剧本 → 分镜 → 关键帧 → 视频 → 配音'],['带货视频管线','卖点文案 → 产品图 → 演示视频 → 口播'],['雨夜来信示例','示例工程 · 雨夜来信全套节点']].map(([t,d]) => (
+              <button key={t} className="template-row" onClick={() => {
+                const p = seedProject(t); updateProject({ ...p, id: project.id }); setShowTemplates(false); setSaved(false); notify('已应用模板：' + t)
+              }}><strong>{t}</strong><span className="muted">{d}</span></button>
+            ))}
+          </div>
+        </div>
+      )}
       {toast && <div className="toast">{toast}</div>}
     </div>
   )
@@ -164,10 +198,15 @@ function Canvas({ project, update, store, notify }: {
     const el = wrapRef.current; if (!el || !project.nodes.length) return
     const xs = project.nodes.map(n => n.x), ys = project.nodes.map(n => n.y)
     const w = Math.max(...xs) + NODE_W - Math.min(...xs), h = Math.max(...ys) + 220 - Math.min(...ys)
-    const k = Math.min(1.2, Math.min(el.clientWidth / (w + 80), el.clientHeight / (h + 80)))
-    setVp({ k, x: 40 - Math.min(...xs) * k, y: 40 - Math.min(...ys) * k })
+    const k = Math.min(0.92, Math.min(el.clientWidth / (w + 80), el.clientHeight / (h + 80)))
+    setVp({ k, x: (el.clientWidth - w * k) / 2 - Math.min(...xs) * k, y: Math.max(30, (el.clientHeight - h * k) / 2 - 30) - Math.min(...ys) * k })
   }
   useEffect(() => { fit() }, []) // eslint-disable-line
+  useEffect(() => {
+    const h = () => project.nodes.filter(n => n.type !== 'sticky' && n.type !== 'group' && n.status !== 'done')
+      .forEach((n, i) => setTimeout(() => generate(n), i * 350))
+    window.addEventListener('muse-run-all', h); return () => window.removeEventListener('muse-run-all', h)
+  })
 
   const panStart = (e: React.PointerEvent) => {
     if ((e.target as HTMLElement).closest('.node,.canvas-ui')) return
@@ -281,36 +320,71 @@ function Canvas({ project, update, store, notify }: {
     <div className="canvas-wrap" ref={wrapRef} onWheel={onWheel} onPointerDown={panStart}>
       <div className="canvas-world" style={{ transform: `translate(${vp.x}px,${vp.y}px) scale(${vp.k})` }}>
         <svg className="edges" width="4000" height="3000">
-          {project.edges.map(e => {
+          <defs>
+            {project.edges.map((e,i) => (
+              <linearGradient key={e.id} id={'eg'+i} x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stopColor="#67e8f9" /><stop offset="55%" stopColor="#a78bfa" /><stop offset="100%" stopColor="#f0abfc" />
+              </linearGradient>
+            ))}
+            <filter id="edgeGlow" x="-20%" y="-20%" width="140%" height="140%">
+              <feGaussianBlur stdDeviation="2.2" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
+            </filter>
+          </defs>
+          {project.edges.map((e,i) => {
             const a = nodePos(e.from), b = nodePos(e.to); if (!a || !b) return null
-            const x1 = a.x + NODE_W, y1 = a.y + 70, x2 = b.x, y2 = b.y + 70
-            return <path key={e.id} d={`M${x1},${y1} C${x1 + 70},${y1} ${x2 - 70},${y2} ${x2},${y2}`} className="edge" />
+            const x1 = a.x + NODE_W, y1 = a.y + 86, x2 = b.x, y2 = b.y + 86
+            const d = `M${x1},${y1} C${x1 + 90},${y1} ${x2 - 90},${y2} ${x2},${y2}`
+            const dashed = b.type === 'image' || b.type === 'video'
+            return (
+              <g key={e.id}>
+                <path d={d} className={'edge' + (dashed ? ' dashed' : '')} style={dashed ? undefined : { stroke: `url(#eg${i})` }} filter={dashed ? undefined : "url(#edgeGlow)"} />
+                <circle r="2.6" className="edge-dot">
+                  <animateMotion dur={(3 + i * 0.7) + 's'} repeatCount="indefinite" path={d} />
+                </circle>
+              </g>
+            )
           })}
           {linkPos && linkFrom.current && nodePos(linkFrom.current) && (() => {
             const a = nodePos(linkFrom.current)!
-            return <path d={`M${a.x + NODE_W},${a.y + 70} L${linkPos.x},${linkPos.y}`} className="edge draft" />
+            return <path d={`M${a.x + NODE_W},${a.y + 86} L${linkPos.x},${linkPos.y}`} className="edge draft" />
           })()}
         </svg>
-        {project.nodes.map(n => (
+        {project.nodes.map(n => {
+          const hasSticky = project.edges.some(e => e.to === n.id && nodePos(e.from)?.type === 'sticky')
+          const statusLabel = n.type === 'sticky' ? '注入下游' : n.status === 'done' ? '已生成' : n.status === 'generating' ? '生成中' : n.status === 'queued' ? '排队中' : n.status === 'failed' ? '失败' : '待生成'
+          const meta = [NODE_LABEL[n.type], hasSticky ? '含导演备注' : '', (n.type === 'image' || n.type === 'video' || n.type === 'storyboard') ? n.aspect : '', (n.type === 'video' || n.type === 'audio' || n.type === 'storyboard') ? n.duration + 's' : '', n.type === 'sticky' ? '注入下游提示词' : '验证通道'].filter(Boolean).join(' · ')
+          return (
           <div key={n.id} className={'node type-' + n.type + (n.id === sel ? ' selected' : '')}
             style={{ left: n.x, top: n.y, width: NODE_W }} onPointerDown={e => dragNode(e, n)}>
-            <span className="port in" data-port-in={n.id} title="输入" />
-            <div className="node-head"><span className="node-type">{NODE_LABEL[n.type]}</span><strong>{n.title}</strong>
-              <span className={'status-dot ' + n.status} /></div>
+            <span className={'port in' + (project.edges.some(e => e.to === n.id) ? ' connected' : '')} data-port-in={n.id} title="输入" />
+            <div className="node-head">
+              <span className="node-icon"><Icon d={TYPE_ICON[n.type]} size={18} /></span>
+              <strong>{n.title}</strong>
+              <span className={'status-pill ' + n.status}><i />{statusLabel}</span>
+            </div>
+            <div className="node-meta">{meta}</div>
+            {n.type === 'storyboard' && (
+              <div className="clapper"><span className="clapper-strip" /><span className="shot-pill pink">镜 {String(n.order).padStart(2,'0')}</span><span className="shot-pill">{n.shot}</span><span className="shot-pill mono">{n.duration}s</span></div>
+            )}
             {n.type === 'sticky'
-              ? <div className="node-body sticky-body">{n.content}</div>
-              : n.type === 'group'
-                ? <div className="node-body group-body">组 · 把相关节点收在一起</div>
-                : <>
-                  <div className="node-preview" style={{ background: `linear-gradient(150deg,hsl(${210 + n.order * 24} 38% 28%),hsl(${250 + n.order * 24} 42% 15%))` }}>
-                    {n.takes.length ? n.takes.find(t => t.id === n.starTakeId)?.label : NODE_LABEL[n.type] + '预览'}
-                  </div>
-                  <div className="node-body">{n.prompt || n.content || '未填写提示词'}</div>
-                </>}
-            <div className="node-foot mono">{n.aspect} · {n.duration}s · {n.model}</div>
-            <span className="port out" title="拖出连线" onPointerDown={e => startLink(e, n.id)} />
+              ? <div className="node-content">{n.content}</div>
+              : n.type === 'text'
+                ? <div className="node-content">{n.content || n.prompt || '未填写内容'}</div>
+                : n.type === 'group'
+                  ? <div className="node-content group-body">组 · 把相关节点收在一起</div>
+                  : n.type === 'audio'
+                    ? <div className="node-wave">{Array.from({length:42},(_,i)=>(<i key={i} style={{height: 8 + Math.abs(Math.sin(i*1.7))*30}} />))}</div>
+                    : (
+                      <div className="node-preview">
+                        <span className="aspect-badge mono">{n.aspect}{n.type==='video' ? ' · ' + n.duration + 's' : ''}</span>
+                        <span className="preview-state">{n.takes.length ? n.takes.find(t => t.id === n.starTakeId)?.label : '待生成'}</span>
+                        <span className="preview-watermark"><Icon d={TYPE_ICON[n.type]} size={64} /></span>
+                      </div>
+                    )}
+            <span className={'port out' + (project.edges.some(e => e.from === n.id) ? ' connected' : '')} title="拖出连线" onPointerDown={e => startLink(e, n.id)} />
           </div>
-        ))}
+          )
+        })}
       </div>
 
       <div className="canvas-ui toolbar-bottom">
@@ -329,8 +403,8 @@ function Canvas({ project, update, store, notify }: {
       </div>
       <div className="canvas-ui minimap">
         <svg width="168" height="112">
-          {project.nodes.map(n => <rect key={n.id} x={10 + n.x / 9} y={8 + n.y / 9} width="26" height="16" rx="3"
-            className={n.id === sel ? 'mm sel' : 'mm'} onClick={() => setSel(n.id)} />)}
+          {project.nodes.map(n => { const mx = Math.max(...project.nodes.map(x=>x.x))+NODE_W, my = Math.max(...project.nodes.map(x=>x.y))+240; return <rect key={n.id} x={6 + n.x / mx * 140} y={6 + n.y / my * 88} width="24" height="15" rx="3"
+            className={n.id === sel ? 'mm sel' : 'mm'} onClick={() => setSel(n.id)} /> })}
         </svg>
       </div>
       {queue.length > 0 && <div className="canvas-ui queue-bar">{queue.map((q, i) => <span key={i}>{q}</span>)}</div>}
@@ -522,17 +596,10 @@ function Providers({ store, setStore, close, notify }: {
   return (
     <div className="modal-back" onClick={close}>
       <div className="modal wide providers-modal" onClick={e => e.stopPropagation()}>
-        <div className="modal-head"><h2>模型供应商</h2><span className="muted">按供应商名称列 · 密钥只存本地浏览器，掩码显示</span>
-          <span className="spacer" /><button className="btn" onClick={close}>关闭</button></div>
-        <div className="defaults-grid">
-          {(Object.keys(KIND_LABEL) as Kind[]).map(kind => (
-            <label key={kind}>{KIND_LABEL[kind]}默认渠道
-              <select value={store.defaults[kind]} onChange={e =>
-                setStore(s => ({ ...s, defaults: { ...s.defaults, [kind]: e.target.value } }))}>
-                {store.providers.flatMap(p => p.models.filter(m => m.kind === kind).map(m => (
-                  <option key={p.id + m.name} value={p.id + '|' + m.name}>{p.name} / {m.name}</option>)))}
-              </select></label>
-          ))}
+        <div className="modal-head provider-modal-head">
+          <span className="provider-head-icon"><Icon d={UI_ICON.sliders} size={20} /></span>
+          <div><h2>模型供应商设置</h2><span className="muted">按供应商名称列，不按模态分组 · 密钥只存本地浏览器，掩码显示</span></div>
+          <span className="spacer" /><button className="icon-close" onClick={close} title="关闭">×</button>
         </div>
         <div className="providers-layout">
           <aside className="provider-list">
@@ -560,6 +627,19 @@ function Providers({ store, setStore, close, notify }: {
               }}>＋ 添加自定义供应商</button>
             </div>
           </aside>
+          <div className="provider-right">
+            <div className="defaults-grid">
+              {(Object.keys(KIND_LABEL) as Kind[]).map(kind => (
+                <label key={kind} className="default-card">
+                  <span className="default-card-head"><i className={'cap cap-' + kind}>{KIND_LABEL[kind]}</i>{KIND_LABEL[kind]}默认渠道</span>
+                  <select value={store.defaults[kind]} onChange={e =>
+                    setStore(s => ({ ...s, defaults: { ...s.defaults, [kind]: e.target.value } }))}>
+                    {store.providers.flatMap(p => p.models.filter(m => m.kind === kind).map(m => (
+                      <option key={p.id + m.name} value={p.id + '|' + m.name}>{p.name} / {m.name}</option>)))}
+                  </select>
+                </label>
+              ))}
+            </div>
           {sel && (
             <section className="provider-detail">
               <div className="provider-detail-head">
@@ -605,65 +685,161 @@ function Providers({ store, setStore, close, notify }: {
               <p className="muted">真实生成尚未接入：已配密钥也只显示将调用的供应商与模型，生成走验证/模拟通道并标注。</p>
             </section>
           )}
+            <div className="preset-wall-wrap">
+              <span className="adv-label">预置供应商 · 一键添加</span>
+              <div className="preset-wall">
+                {PRESET_PROVIDERS.map(pr => {
+                  const exists = store.providers.find(x => x.name === pr.name)
+                  return (
+                    <button key={pr.id} className={'preset-card' + (sel?.name === pr.name ? ' active' : '')} onClick={() => {
+                      if (exists) setSelId(exists.id)
+                      else { setStore(st => ({ ...st, providers: [...st.providers, pr] })); setSelId(pr.id); notify('已添加 ' + pr.name) }
+                    }}>
+                      <span className="provider-avatar">{pr.name.slice(0,1)}</span>
+                      <span className="preset-main"><strong>{pr.name}</strong>
+                        <span className="cap-tags">{[...new Set(pr.models.map(m=>m.kind))].map(k=>(<i key={k} className={'cap cap-'+k}>{KIND_LABEL[k]}</i>))}</span>
+                      </span>
+                      <span className="preset-state">{exists ? '已添加' : '＋ 添加'}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
   )
 }
 
-/* ---------------- Agent copilot (local rules, labeled) ---------------- */
-function Agent({ project, update, close, notify }: {
-  project: Project; update: (p: Project) => void; close: () => void; notify: (m: string) => void
+/* ---------------- Agent copilot: director assistant phase 1 ----------------
+   Branch: feature/agent-director-assistant-phase1
+   Proposal loop: script-to-storyboard, prompt optimization, diff cards,
+   partial apply, undo, cost estimate (labeled), acceptance receipts.
+   Brain channel = text default channel; without a real configured channel
+   proposals are local-rule generated and labeled as such. */
+interface ProposalItem { id: string; label: string; diff: string; apply: (p: Project) => Project }
+interface Proposal { id: string; title: string; detail: string; cost: string; items: ProposalItem[] }
+interface Receipt { id: string; time: string; title: string; applied: string[]; skipped: number; source: string }
+
+function Agent({ project, update, store, close, notify }: {
+  project: Project; update: (p: Project) => void; store: Store; close: () => void; notify: (m: string) => void
 }) {
-  const proposals = useMemo(() => {
-    const list: { id: string; title: string; detail: string; apply: () => Project }[] = []
-    const shots = project.nodes.filter(n => n.type === 'storyboard')
-    if (shots.length < 3) list.push({
-      id: 'split', title: '拆分分镜：补中景与特写',
-      detail: '当前分镜较少，新增 2 个分镜节点并连线（本地规则提案）',
-      apply: () => {
-        const base = Math.max(0, ...project.nodes.map(n => n.order))
-        const mk = (title: string, shot: string, i: number): CNode => ({
-          id: uid(), type: 'storyboard', title, x: 380 + i * 320, y: 620, prompt: '承接上一镜，' + shot + '推进情绪。',
-          content: '', aspect: '9:16', duration: 4, providerId: 'muse-validation', model: 'muse-verify-text',
-          order: base + i + 1, shot, takes: [], starTakeId: '', annotations: [], versions: [], status: 'idle',
-        })
-        const a = mk('分镜 · 中景', '中景', 0), b = mk('分镜 · 特写', '特写', 1)
-        return { ...project, nodes: [...project.nodes, a, b], edges: [...project.edges, { id: uid(), from: a.id, to: b.id }] }
-      },
+  const [checked, setChecked] = useState<Record<string, boolean>>({})
+  const [receipts, setReceipts] = useState<Receipt[]>([])
+  const [undoStack, setUndoStack] = useState<string[]>([])
+  const [brainPid, brainModel] = store.defaults.text.split('|')
+  const brain = store.providers.find(p => p.id === brainPid)
+  const brainReal = !!brain?.apiKey && brainPid !== 'muse-validation'
+  const source = brainReal ? `大脑渠道 ${brain?.name} / ${brainModel}（真实调用未接入，仍为本地规则）` : '本地规则生成，未调用模型'
+
+  const proposals = useMemo<Proposal[]>(() => {
+    const list: Proposal[] = []
+    const script = project.nodes.find(n => n.type === 'text' && (n.prompt || n.content))
+    const shotCount = project.nodes.filter(n => n.type === 'storyboard').length
+    if (script) {
+      const beats = ['开场建立场景与人物', '中段推进冲突与情绪', '结尾特写留白收束']
+      list.push({
+        id: 'split-script', title: '剧本拆分镜（导演助手）',
+        detail: `基于文本节点「${script.title}」拆 ${beats.length} 个分镜，现有分镜 ${shotCount} 个`,
+        cost: '预估成本：本地规则 0；后续生成单价未知，不编造',
+        items: beats.map((beat, i) => ({
+          id: 'beat-' + i, label: `新增分镜 ${i + 1}：${beat}`,
+          diff: `+ 节点「分镜 ${shotCount + i + 1}」(${['全景', '中景', '特写'][i]}，4s) 并连线自剧本`,
+          apply: (p: Project) => {
+            const n: CNode = {
+              id: uid(), type: 'storyboard', title: `分镜 ${shotCount + i + 1} · ${beat.slice(0, 6)}`,
+              x: 380 + i * 320, y: 640, prompt: beat + '。' + (script.prompt || script.content),
+              content: '', aspect: '9:16', duration: 4, providerId: 'muse-validation', model: 'muse-verify-text',
+              order: Math.max(0, ...p.nodes.map(x => x.order)) + 1, shot: ['全景', '中景', '特写'][i],
+              takes: [], starTakeId: '', annotations: [], versions: [], status: 'idle',
+            }
+            return { ...p, nodes: [...p.nodes, n], edges: [...p.edges, { id: uid(), from: script.id, to: n.id }] }
+          },
+        })),
+      })
+    }
+    const weak = project.nodes.filter(n => n.type !== 'sticky' && n.type !== 'group' && n.prompt.length < 18)
+    if (weak.length) list.push({
+      id: 'prompt-opt', title: '提示词优化',
+      detail: `${weak.length} 个节点提示词过短，逐项确认后补强`,
+      cost: '预估成本：本地规则 0',
+      items: weak.map(n => ({
+        id: 'opt-' + n.id, label: `优化「${n.title}」`,
+        diff: `~ 提示词追加主体/光线/构图要素（原 ${n.prompt.length} 字）`,
+        apply: (p: Project) => ({ ...p, nodes: p.nodes.map(x => x.id === n.id
+          ? { ...x, prompt: (x.prompt || x.title) + '。主体清晰，电影感暖光，构图有纵深，细节丰富，情绪明确。' } : x) }),
+      })),
     })
     if (!project.clips.some(c => c.track === 'music')) list.push({
-      id: 'music', title: '补背景音乐轨', detail: '时间线暂无音乐，添加 9 秒背景音乐片段（本地规则提案）',
-      apply: () => ({ ...project, clips: [...project.clips, {
-        id: uid(), track: 'music' as const, title: '背景音乐', start: 0, duration: 9, nodeId: '',
-        volume: 35, fadeIn: 1, fadeOut: 1, transition: '硬切', text: '', hue: 300 }] }),
+      id: 'music', title: '补背景音乐轨', detail: '时间线暂无音乐',
+      cost: '预估成本：本地规则 0；音乐生成单价未知',
+      items: [{ id: 'music-1', label: '添加 9 秒背景音乐片段', diff: '+ 时间线音乐轨片段（音量 35%，淡入淡出 1s）',
+        apply: (p: Project) => ({ ...p, clips: [...p.clips, {
+          id: uid(), track: 'music' as const, title: '背景音乐', start: 0, duration: 9, nodeId: '',
+          volume: 35, fadeIn: 1, fadeOut: 1, transition: '硬切', text: '', hue: 300 }] }) }],
     })
-    if (!project.clips.some(c => c.track === 'subtitle')) list.push({
-      id: 'sub', title: '台词生成字幕', detail: '从配音台词生成字幕上轨（本地规则提案）',
-      apply: () => ({ ...project, clips: [...project.clips,
-        ...project.clips.filter(c => c.track === 'voice' && c.text).map(v => ({
-          id: uid(), track: 'subtitle' as const, title: '字幕', start: v.start, duration: v.duration,
-          nodeId: v.nodeId, volume: 100, fadeIn: 0, fadeOut: 0, transition: '硬切', text: v.text, hue: 40 }))] }),
-    })
-    const empty = project.nodes.filter(n => !n.prompt && n.type !== 'sticky' && n.type !== 'group')
-    if (empty.length) list.push({
-      id: 'prompt', title: `补齐 ${empty.length} 个空提示词`, detail: '为未填写提示词的节点填入占位草案，需人工确认（本地规则提案）',
-      apply: () => ({ ...project, nodes: project.nodes.map(n => !n.prompt && n.type !== 'sticky' && n.type !== 'group'
-        ? { ...n, prompt: '（草案）' + n.title + '：主体清晰，电影感光线，细节丰富。' } : n) }),
+    if (!project.clips.some(c => c.track === 'subtitle') && project.clips.some(c => c.track === 'voice' && c.text)) list.push({
+      id: 'sub', title: '台词生成字幕', detail: '从配音台词生成字幕上轨',
+      cost: '预估成本：本地规则 0',
+      items: [{ id: 'sub-1', label: '字幕上轨', diff: '+ 字幕轨片段与配音对齐',
+        apply: (p: Project) => ({ ...p, clips: [...p.clips,
+          ...p.clips.filter(c => c.track === 'voice' && c.text).map(v => ({
+            id: uid(), track: 'subtitle' as const, title: '字幕', start: v.start, duration: v.duration,
+            nodeId: v.nodeId, volume: 100, fadeIn: 0, fadeOut: 0, transition: '硬切', text: v.text, hue: 40 }))] }) }],
     })
     return list
   }, [project])
 
+  const isChecked = (pid: string, iid: string) => checked[pid + ':' + iid] !== false
+  const applyProposal = (proposal: Proposal) => {
+    const chosen = proposal.items.filter(i => isChecked(proposal.id, i.id))
+    if (!chosen.length) { notify('未勾选任何提案项'); return }
+    setUndoStack(s => [...s, JSON.stringify(project)])
+    let next = project
+    for (const item of chosen) next = item.apply(next)
+    update({ ...next, updatedAt: Date.now() })
+    setReceipts(r => [{
+      id: uid(), time: new Date().toLocaleTimeString('zh-CN'), title: proposal.title,
+      applied: chosen.map(c => c.label), skipped: proposal.items.length - chosen.length, source,
+    }, ...r])
+    notify(`已应用 ${chosen.length} 项，验收回执已生成`)
+  }
+  const undo = () => {
+    const prev = undoStack[undoStack.length - 1]; if (!prev) return
+    setUndoStack(undoStack.slice(0, -1)); update(JSON.parse(prev)); notify('已撤销上一次提案应用')
+  }
+
   return (
     <aside className="agent-drawer">
-      <div className="modal-head"><h2>Agent 副驾驶</h2><span className="spacer" /><button className="btn" onClick={close}>关闭</button></div>
-      <p className="muted">提案制：先提案、确认后才应用。当前为本地规则生成，未调用模型，界面如实标注。</p>
+      <div className="modal-head"><h2>Agent 导演助手 · 一期</h2><span className="spacer" />
+        <button className="btn" onClick={undo} disabled={!undoStack.length}>撤销应用</button>
+        <button className="btn" onClick={close}>关闭</button></div>
+      <p className="muted">提案闭环：提案 diff 卡 → 勾选部分应用 → 验收回执，可撤销。大脑走文本默认渠道（{brain?.name} / {brainModel}）；{source}。</p>
       {proposals.length ? proposals.map(p => (
         <div key={p.id} className="proposal">
           <strong>{p.title}</strong><p>{p.detail}</p>
-          <button className="btn primary" onClick={() => { update({ ...p.apply(), updatedAt: Date.now() }); notify('已应用提案：' + p.title) }}>确认应用</button>
+          <p className="cost-line">{p.cost}</p>
+          {p.items.map(item => (
+            <label key={item.id} className="proposal-item">
+              <input type="checkbox" checked={isChecked(p.id, item.id)}
+                onChange={e => setChecked(c => ({ ...c, [p.id + ':' + item.id]: e.target.checked }))} />
+              <span><strong>{item.label}</strong><small className="diff-line">{item.diff}</small></span>
+            </label>
+          ))}
+          <button className="btn primary" onClick={() => applyProposal(p)}>确认应用勾选项</button>
         </div>
       )) : <p className="muted">暂无提案，项目结构完整。</p>}
+      {receipts.length > 0 && <>
+        <h3>验收回执</h3>
+        {receipts.map(r => (
+          <div key={r.id} className="receipt">
+            <strong>{r.time} · {r.title}</strong>
+            {r.applied.map((a, i) => <div key={i}>✓ {a}</div>)}
+            <div className="muted">跳过 {r.skipped} 项 · 来源：{r.source}</div>
+          </div>
+        ))}
+      </>}
     </aside>
   )
 }
