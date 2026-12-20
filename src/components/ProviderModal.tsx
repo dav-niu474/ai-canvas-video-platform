@@ -38,7 +38,6 @@ export default function ProviderModal({ providers, defaults, onClose, onChange }
   const [selId, setSelId] = useState(all[0]?.id ?? '')
   const [query, setQuery] = useState('')
   const [keyDraft, setKeyDraft] = useState('')
-  const [apiTypes, setApiTypes] = useState<Record<string, string>>({})
   const [newModel, setNewModel] = useState('')
   const [newKind, setNewKind] = useState<Kind>('text')
   const [notice, setNotice] = useState('')
@@ -67,36 +66,34 @@ export default function ProviderModal({ providers, defaults, onClose, onChange }
     defaults[kind] === `${providerId}|${model}`
 
   const defaultInfo = (kind: Kind) => {
-    const [pid, model] = (defaults[kind] ?? '').split('|')
+    const raw = defaults[kind] ?? ''
+    const i = raw.indexOf('|')
+    const pid = i > 0 ? raw.slice(0, i) : ''
+    const model = i > 0 ? raw.slice(i + 1) : ''
     const p = all.find(x => x.id === pid)
-    return { pid, model: model ?? '', providerName: p?.name ?? '未设置', ready: !!p && (p.id === VALIDATION_PROVIDER.id || !!p.apiKey) }
+    return { pid, model, providerName: p?.name ?? '未设置', hasKey: !!p && (p.id === VALIDATION_PROVIDER.id || !!p.apiKey) }
   }
 
   const addCustom = () => {
     const p: Provider = {
-      id: 'custom-' + uid(), name: '自定义供应商', baseUrl: 'https://', apiKey: '',
+      id: 'custom-' + uid(), name: '自定义供应商', baseUrl: '', apiKey: '', apiType: '自定义 HTTP',
       models: [{ name: 'my-model', kind: 'text' }],
     }
     onChange([...all, p], defaults)
     setSelId(p.id)
-    setNotice('已添加自定义供应商，填写地址与密钥后即可设为默认。')
+    setNotice('已添加自定义供应商（未改变默认渠道）。当前生成走验证通道，不会调用该供应商。')
   }
 
+  // 一键使用只把预置供应商加入渠道列表，不覆盖任何默认渠道；设为默认是模型行上的单独动作
   const usePreset = (preset: Provider) => {
     const existing = all.find(p => p.id === preset.id || p.name === preset.name)
-    const nextDefaults = { ...defaults }
-    for (const kind of KINDS) {
-      const m = preset.models.find(x => x.kind === kind)
-      if (m) nextDefaults[kind] = `${existing?.id ?? preset.id}|${m.name}`
-    }
     if (existing) {
-      onChange(all, nextDefaults)
       setSelId(existing.id)
-      setNotice(`已将「${existing.name}」设为其覆盖类型的默认渠道${existing.apiKey ? '' : '，还差填入密钥即可真实生成'}。`)
+      setNotice(`「${existing.name}」已在渠道列表中，未改变默认渠道；如需设为默认，请在上方模型行点「设为默认」。`)
     } else {
-      onChange([...all, { ...preset, models: preset.models.map(m => ({ ...m })) }], nextDefaults)
+      onChange([...all, { ...preset, models: preset.models.map(m => ({ ...m })) }], defaults)
       setSelId(preset.id)
-      setNotice(`已添加「${preset.name}」并设为默认，填入密钥即可真实生成。`)
+      setNotice(`已添加「${preset.name}」到渠道列表，未改变默认渠道；如需设为默认，请在上方模型行点「设为默认」。当前生成仍走验证通道，不调用供应商。`)
     }
   }
 
@@ -119,17 +116,51 @@ export default function ProviderModal({ providers, defaults, onClose, onChange }
     if (!sel || !keyDraft.trim()) return
     patch(sel.id, { apiKey: keyDraft.trim() })
     setKeyDraft('')
-    setNotice(`「${sel.name}」密钥已保存到本地（掩码存储，不回显明文）。`)
+    setNotice(`「${sel.name}」密钥已以明文保存到本机 localStorage（界面不回显明文，并非加密存储）；当前生成走验证通道，不会使用该密钥调用供应商。${urlError ? '另外：' + urlError : ''}`)
   }
 
   const addModel = () => {
     if (!sel || !newModel.trim()) return
-    if (sel.models.some(m => m.name === newModel.trim() && m.kind === newKind)) {
+    const name = newModel.trim()
+    if (name.includes('|')) {
+      setNotice('模型名不能包含「|」：「|」是默认渠道的分隔符，含此字符会使渠道指向解析错误。请改名后再添加。')
+      return
+    }
+    if (sel.models.some(m => m.name === name && m.kind === newKind)) {
       setNotice('该模型已存在。'); return
     }
-    patch(sel.id, { models: [...sel.models, { name: newModel.trim(), kind: newKind }] })
+    patch(sel.id, { models: [...sel.models, { name, kind: newKind }] })
     setNewModel('')
   }
+
+  const removeModel = (m: { name: string; kind: Kind }) => {
+    if (!sel || isValidation) return
+    const nextDefaults = { ...defaults }
+    let fixed = false
+    if (nextDefaults[m.kind] === `${sel.id}|${m.name}`) {
+      const vm = VALIDATION_PROVIDER.models.find(x => x.kind === m.kind)
+      nextDefaults[m.kind] = `${VALIDATION_PROVIDER.id}|${vm?.name ?? ''}`
+      fixed = true
+    }
+    onChange(all.map(p => p.id === sel.id
+      ? { ...p, models: p.models.filter(x => !(x.name === m.name && x.kind === m.kind)) } : p), nextDefaults)
+    if (fixed) setNotice(`已删除模型「${m.name}」，它原是${KIND_LABEL[m.kind]}默认，默认已回退到验证通道。`)
+  }
+
+  const urlError = (() => {
+    if (!sel || isValidation) return ''
+    const u = sel.baseUrl.trim()
+    if (!u) return '接口地址为空：当前验证通道不调用任何地址，但接入真实生成前需填写有效的 http(s) 地址。'
+    try {
+      const parsed = new URL(u)
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        return '接口地址协议应为 http:// 或 https://（当前验证通道不调用此地址）。'
+      }
+      return ''
+    } catch {
+      return '接口地址格式不正确，应为 http(s)://…（当前验证通道不调用此地址）。'
+    }
+  })()
 
   if (!sel) return null
 
@@ -139,7 +170,7 @@ export default function ProviderModal({ providers, defaults, onClose, onChange }
         <header className="pm-head">
           <div>
             <h2>模型供应商</h2>
-            <p>按供应商名称管理渠道；文本 / 图片 / 视频 / 音频各设一个默认渠道。密钥仅保存在本机，掩码显示、不回显明文。</p>
+            <p>按供应商名称管理渠道；文本 / 图片 / 视频 / 音频各设一个默认渠道。当前版本生成始终走本地验证通道，不会调用任何供应商接口；填入的密钥以明文保存在本机浏览器 localStorage，界面不回显明文，请勿在共享设备上保存。</p>
           </div>
           <button className="pm-close" onClick={onClose} aria-label="关闭">✕</button>
         </header>
@@ -155,7 +186,7 @@ export default function ProviderModal({ providers, defaults, onClose, onChange }
                 return (
                   <button key={p.id} className={`pm-item ${p.id === sel.id ? 'active' : ''}`}
                     onClick={() => setSelId(p.id)}>
-                    <span className={`pm-dot ${state}`} title={state === 'ready' ? '已配置密钥' : state === 'verify' ? '验证通道' : '未配置密钥'} />
+                    <span className={`pm-dot ${state}`} title={state === 'ready' ? '已填密钥（当前生成仍走验证通道）' : state === 'verify' ? '验证通道' : '未填密钥'} />
                     <span className="pm-item-text">
                       <strong>{p.name}</strong>
                       <small>{p.id === VALIDATION_PROVIDER.id ? '本地模拟 · 不计费' : hostOf(p.baseUrl)}</small>
@@ -168,9 +199,9 @@ export default function ProviderModal({ providers, defaults, onClose, onChange }
             </div>
             <button className="pm-add-custom" onClick={addCustom}>＋ 自定义供应商</button>
             <p className="pm-list-note">
-              <span className="pm-dot ready" /> 已配置
+              <span className="pm-dot ready" /> 已填密钥
               <span className="pm-dot verify" /> 验证通道
-              <span className="pm-dot idle" /> 未配置
+              <span className="pm-dot idle" /> 未填密钥
             </p>
           </aside>
 
@@ -184,13 +215,14 @@ export default function ProviderModal({ providers, defaults, onClose, onChange }
                     <div className="pm-default-head">
                       <span className={`pm-kind kind-${kind}`}>{KIND_ICON[kind]}</span>
                       <span>{KIND_LABEL[kind]}默认</span>
-                      <span className={`pm-dot ${info.ready ? 'ready' : 'idle'}`} />
+                      <span className={`pm-dot ${info.hasKey ? 'ready' : 'idle'}`} title={info.hasKey ? '默认渠道已填密钥（当前生成仍走验证通道）' : '默认渠道未填密钥'} />
                     </div>
                     <strong title={`${info.providerName} / ${info.model}`}>{info.providerName}</strong>
                     <select value={defaults[kind]} aria-label={`${KIND_LABEL[kind]}默认渠道`}
                       onChange={e => {
-                        const [pid, model] = e.target.value.split('|')
-                        setDefault(kind, pid, model)
+                        const i = e.target.value.indexOf('|')
+                        const pid = e.target.value.slice(0, i)
+                        setDefault(kind, pid, e.target.value.slice(i + 1))
                         setSelId(pid)
                       }}>
                       {all.flatMap(p => p.models.filter(m => m.kind === kind).map(m => (
@@ -228,8 +260,8 @@ export default function ProviderModal({ providers, defaults, onClose, onChange }
                 </label>
                 <label>接口类型
                   <select disabled={isValidation}
-                    value={apiTypes[sel.id] ?? inferApiType(sel)}
-                    onChange={e => setApiTypes(s => ({ ...s, [sel.id]: e.target.value }))}>
+                    value={sel.apiType ?? inferApiType(sel)}
+                    onChange={e => patch(sel.id, { apiType: e.target.value })}>
                     {(isValidation ? ['Muse 验证通道'] : API_TYPES).map(t =>
                       <option key={t} value={t}>{t}</option>)}
                   </select>
@@ -237,6 +269,7 @@ export default function ProviderModal({ providers, defaults, onClose, onChange }
                 <label className="wide">接口地址 Base URL
                   <input value={sel.baseUrl} disabled={isValidation} placeholder="https://api.example.com/v1"
                     onChange={e => patch(sel.id, { baseUrl: e.target.value })} />
+                  {urlError && <small>{urlError}</small>}
                 </label>
                 <label className="wide">API 密钥
                   <span className="pm-key-row">
@@ -251,7 +284,7 @@ export default function ProviderModal({ providers, defaults, onClose, onChange }
                       <button className="ghost" onClick={() => { patch(sel.id, { apiKey: '' }); setNotice(`已清除「${sel.name}」的密钥。`) }}>清除</button>
                     )}
                   </span>
-                  <small>密钥只存本机浏览器，不上传、不回显明文，也没有明文查看开关。</small>
+                  <small>密钥以明文存入本机 localStorage（仅界面掩码 / 不回显，并非加密存储），没有明文查看开关；当前验证通道不会使用该密钥调用供应商。</small>
                 </label>
               </div>
 
@@ -270,7 +303,7 @@ export default function ProviderModal({ providers, defaults, onClose, onChange }
                         ? <span className="pm-is-default">✓ {KIND_LABEL[m.kind]}默认</span>
                         : <button onClick={() => { setDefault(m.kind, sel.id, m.name); setNotice(`已将 ${sel.name} · ${m.name} 设为${KIND_LABEL[m.kind]}默认。`) }}>设为默认</button>}
                       <button className="pm-model-del" title="删除模型" disabled={isValidation}
-                        onClick={() => patch(sel.id, { models: sel.models.filter(x => !(x.name === m.name && x.kind === m.kind)) })}>✕</button>
+                        onClick={() => removeModel(m)}>✕</button>
                     </div>
                   )
                 })}
@@ -292,7 +325,7 @@ export default function ProviderModal({ providers, defaults, onClose, onChange }
             <div className="pm-presets">
               <div className="pm-presets-head">
                 <h4>预置供应商</h4>
-                <span>{PRESET_PROVIDERS.length} 家按名称列出 · 一键使用会设为其覆盖类型的默认渠道</span>
+                <span>{PRESET_PROVIDERS.length} 家按名称列出 · 一键使用仅加入渠道列表，不覆盖默认；设为默认请在模型行单独操作</span>
               </div>
               <div className="pm-preset-wall">
                 {PRESET_PROVIDERS.map(p => {
@@ -310,7 +343,7 @@ export default function ProviderModal({ providers, defaults, onClose, onChange }
                         <span className="pm-preset-count">{p.models.length} 模型</span>
                       </div>
                       <button onClick={() => usePreset(p)}>
-                        {existing ? (existing.apiKey ? '设为默认使用' : '使用并填密钥') : '一键使用'}
+                        {existing ? '已添加 · 查看' : '一键添加'}
                       </button>
                     </div>
                   )
@@ -321,7 +354,7 @@ export default function ProviderModal({ providers, defaults, onClose, onChange }
         </div>
 
         <footer className="pm-foot">
-          <span>改动即时保存到本地 · 未填密钥的渠道生成时会明确提示，不会假装已调用</span>
+          <span>改动即时保存到本机 localStorage · 当前生成始终走验证通道，不调用供应商、不产生供应商费用</span>
           <button className="pm-done" onClick={onClose}>完成</button>
         </footer>
       </div>

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { Project } from '../types'
+import type { Project, TemplateSpec } from '../types'
 import './Home.css'
 
 interface Props {
@@ -7,23 +7,24 @@ interface Props {
   onOpen: (id: string) => void
   onCreate: () => void
   onDelete: (id: string) => void
-  onTemplate: (name: string) => void
+  onTemplate: (name: string, spec?: TemplateSpec) => void
 }
 
-const ENTRIES = [
-  { key: 'agent', name: 'Agent 一键成片', desc: '给一句话，自动拆分镜、配图、配音', icon: '✦', hue: 258 },
-  { key: 'image', name: '图片创作', desc: '关键帧、海报与角色设定图', icon: '▣', hue: 205 },
-  { key: 'video', name: '视频创作', desc: '图生视频、镜头运动与转场', icon: '▶', hue: 168 },
-  { key: 'audio', name: '音频创作', desc: '旁白配音、配乐与音效', icon: '♪', hue: 32 },
+// 入口/模板均以示例管线起步，差异在画幅、额外节点与轨道片段，meta 与实际创建一致
+const ENTRIES: { key: string; name: string; desc: string; icon: string; hue: number; spec: TemplateSpec }[] = [
+  { key: 'agent', name: 'Agent 提案成片', desc: '示例管线起步，进项目后用 Agent 提案拆分镜 / 补字幕配乐', icon: '✦', hue: 258, spec: { aspect: '16:9', hue: 258 } },
+  { key: 'image', name: '图片创作', desc: '1:1 示例管线 + 额外图片节点，适合关键帧 / 海报位', icon: '▣', hue: 205, spec: { aspect: '1:1', hue: 205, extra: 'image' } },
+  { key: 'video', name: '视频创作', desc: '16:9 示例管线 + 额外视频节点，适合多镜头组接', icon: '▶', hue: 168, spec: { aspect: '16:9', hue: 168, extra: 'video' } },
+  { key: 'audio', name: '音频创作', desc: '示例管线 + 额外音频节点，适合旁白与配乐并行', icon: '♪', hue: 32, spec: { aspect: '16:9', hue: 32, extra: 'audio' } },
 ]
 
-const TEMPLATES = [
-  { name: '短剧 · 竖屏连载', desc: '9:16 分镜流水线，含字幕与配音轨', meta: '12 节点 · 9:16', hue: 222 },
-  { name: '产品广告 · 30 秒', desc: '卖点脚本 → 关键帧 → 镜头组接', meta: '9 节点 · 16:9', hue: 190 },
-  { name: 'MV · 节奏剪辑', desc: '按节拍切镜，音乐轨先行', meta: '14 节点 · 16:9', hue: 285 },
-  { name: '绘本动画', desc: '逐页插画转动态，旁白驱动', meta: '10 节点 · 4:3', hue: 130 },
-  { name: '口播带货', desc: '数字人口播 + 商品特写穿插', meta: '8 节点 · 9:16', hue: 18 },
-  { name: '纪录片旁白', desc: '长文本拆段，空镜与字幕对齐', meta: '11 节点 · 16:9', hue: 45 },
+const TEMPLATES: { name: string; desc: string; meta: string; hue: number; spec: TemplateSpec }[] = [
+  { name: '短剧 · 竖屏连载', desc: '9:16 示例管线起步，含配音与字幕片段，可再改分镜', meta: '6 节点 · 9:16 · 含字幕片段', hue: 222, spec: { aspect: '9:16', hue: 222, subtitle: true } },
+  { name: '产品广告 · 30 秒', desc: '示例管线 + 额外图片节点，预留卖点关键帧位', meta: '7 节点 · 16:9', hue: 190, spec: { aspect: '16:9', hue: 190, extra: 'image' } },
+  { name: 'MV · 节奏剪辑', desc: '示例管线 + 配乐节点与音乐轨片段，切镜需手动对节拍', meta: '7 节点 · 16:9 · 含音乐轨片段', hue: 285, spec: { aspect: '16:9', hue: 285, music: true } },
+  { name: '绘本动画', desc: '4:3 示例管线 + 额外图片节点，逐页插画位', meta: '7 节点 · 4:3', hue: 130, spec: { aspect: '4:3', hue: 130, extra: 'image' } },
+  { name: '口播带货', desc: '9:16 示例管线起步，含字幕片段，口播内容自行填写', meta: '6 节点 · 9:16 · 含字幕片段', hue: 18, spec: { aspect: '9:16', hue: 18, subtitle: true } },
+  { name: '纪录片旁白', desc: '示例管线起步，含字幕片段；长文本拆段可用 Agent 提案', meta: '6 节点 · 16:9 · 含字幕片段', hue: 45, spec: { aspect: '16:9', hue: 45, subtitle: true } },
 ]
 
 const NAV = [
@@ -100,9 +101,9 @@ export default function Home({ projects, onOpen, onCreate, onDelete, onTemplate 
         </nav>
         <div className="hm-side-foot">
           <div className="hm-usage">
-            <div className="hm-usage-head"><span>本月生成</span><span>{totals.done} 次</span></div>
-            <div className="hm-bar"><i style={{ width: `${Math.min(100, totals.done * 4)}%` }} /></div>
-            <small>验证通道不计费 · 接入供应商后按量统计</small>
+            <div className="hm-usage-head"><span>本地已生成节点</span><span>{totals.done} 个</span></div>
+            <div className="hm-bar"><i style={{ width: `${totals.nodes ? Math.round(totals.done / totals.nodes * 100) : 0}%` }} /></div>
+            <small>全部项目累计（非本月用量，无配额统计）· 进度条为已生成节点占比 · 验证通道不计费</small>
           </div>
           <div className="hm-user"><span className="hm-avatar">M</span><span>本地工作区</span><span className="hm-dot" /></div>
         </div>
@@ -123,7 +124,7 @@ export default function Home({ projects, onOpen, onCreate, onDelete, onTemplate 
 
         <section className="hm-entries">
           {ENTRIES.map(e => (
-            <button key={e.key} className="hm-entry" onClick={() => onTemplate(e.name)}>
+            <button key={e.key} className="hm-entry" onClick={() => onTemplate(e.name, e.spec)}>
               <span className="hm-entry-icon" style={{ background: `linear-gradient(135deg, hsl(${e.hue} 45% 32%), hsl(${e.hue + 40} 50% 20%))` }}>{e.icon}</span>
               <span className="hm-entry-text"><strong>{e.name}</strong><small>{e.desc}</small></span>
               <span className="hm-entry-arrow">→</span>
@@ -178,7 +179,7 @@ export default function Home({ projects, onOpen, onCreate, onDelete, onTemplate 
                         <i style={{ width: `${s.progress}%` }} />
                       </div>
                       <div className="hm-card-foot">
-                        <span>{s.progress === 100 ? '可导出成片' : s.progress > 0 ? `进度 ${s.progress}%` : '尚未生成'}</span>
+                        <span>{s.progress === 100 ? '节点已全部生成（验证样例）' : s.progress > 0 ? `进度 ${s.progress}%` : '尚未生成'}</span>
                         <span className="hm-open-hint">打开画布 →</span>
                       </div>
                     </div>
@@ -197,11 +198,11 @@ export default function Home({ projects, onOpen, onCreate, onDelete, onTemplate 
         <section id="hm-templates" className="hm-section">
           <div className="hm-section-head">
             <h2>模板库</h2>
-            <span>点击即以该模板建项目</span>
+            <span>点击即以示例管线建项目（画幅 / 节点 / 轨道按模板预置）</span>
           </div>
           <div className="hm-templates">
             {TEMPLATES.map(t => (
-              <button key={t.name} className="hm-template" onClick={() => onTemplate(t.name)}>
+              <button key={t.name} className="hm-template" onClick={() => onTemplate(t.name, t.spec)}>
                 <span className="hm-template-cover" style={{
                   background: `linear-gradient(135deg, hsl(${t.hue} 45% 30%), hsl(${t.hue + 50} 45% 16%))`,
                 }} />
@@ -217,11 +218,11 @@ export default function Home({ projects, onOpen, onCreate, onDelete, onTemplate 
 
         <section id="hm-assets" className="hm-section hm-note">
           <h2>素材库</h2>
-          <p>各项目生成的关键帧、镜头与配音会自动汇入这里，可跨项目复用。当前共 {totals.done} 件已生成素材，打开任一项目即可在画布中查看。</p>
+          <p>跨项目素材库尚未实现：已生成的关键帧、镜头与配音只保存在各自项目的画布里，不会自动汇集、也不能跨项目复用。当前全部项目共 {totals.done} 个已生成节点，打开对应项目即可查看。</p>
         </section>
         <section id="hm-trash" className="hm-section hm-note">
           <h2>回收站</h2>
-          <p>删除的项目会先进入回收站保留 30 天。在海报墙卡片右上角点 ⌫ 即可删除，删除前会二次确认。</p>
+          <p>当前没有回收站：删除项目即永久删除、不可恢复。在海报墙卡片右上角点 ⌫ 删除，删除前会二次确认，请确认后再点「确认删除」。</p>
         </section>
       </main>
     </div>

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Project, CNode, CEdge, NodeType, NODE_LABEL, nodeKind, uid,
+  Project, CNode, CEdge, Clip, Defaults, NodeType, NODE_LABEL, nodeKind, channelFor, uid,
 } from '../types'
 import './Canvas.css'
 
 export interface CanvasProps {
   project: Project
+  defaults: Defaults
   selectedId: string
   onSelect: (id: string) => void
   onChange: (p: Project) => void
@@ -52,7 +53,7 @@ const STATUS_LABEL: Record<CNode['status'], string> = {
   idle: '待生成', queued: '排队中', generating: '生成中', done: '已生成', failed: '生成失败',
 }
 
-export default function Canvas({ project, selectedId, onSelect, onChange }: CanvasProps) {
+export default function Canvas({ project, defaults, selectedId, onSelect, onChange }: CanvasProps) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const [vp, setVp] = useState<Vp>({ x: 48, y: 36, k: 0.85 })
   const [multi, setMulti] = useState<Set<string>>(new Set())
@@ -65,6 +66,7 @@ export default function Canvas({ project, selectedId, onSelect, onChange }: Canv
   const [selEdge, setSelEdge] = useState('')
 
   const projectRef = useRef(project); projectRef.current = project
+  const defaultsRef = useRef(defaults); defaultsRef.current = defaults
   const vpRef = useRef(vp); vpRef.current = vp
   const selRef = useRef(selectedId); selRef.current = selectedId
   const multiRef = useRef(multi); multiRef.current = multi
@@ -83,7 +85,7 @@ export default function Canvas({ project, selectedId, onSelect, onChange }: Canv
     project.edges.filter(e => nodeById.get(e.from)?.type === 'sticky').map(e => e.to)),
   [project.edges, nodeById])
 
-  const snapshot = () => JSON.stringify({ nodes: projectRef.current.nodes, edges: projectRef.current.edges })
+  const snapshot = () => JSON.stringify({ nodes: projectRef.current.nodes, edges: projectRef.current.edges, clips: projectRef.current.clips })
   const pushHistory = useCallback(() => {
     setHistory(h => [...h.slice(-49), snapshot()]); setFuture([])
   }, [])
@@ -98,15 +100,15 @@ export default function Canvas({ project, selectedId, onSelect, onChange }: Canv
     const prev = historyRef.current[historyRef.current.length - 1]; if (!prev) return
     setFuture(f => [snapshot(), ...f])
     setHistory(h => h.slice(0, -1))
-    const { nodes, edges } = JSON.parse(prev) as { nodes: CNode[]; edges: CEdge[] }
-    onChange({ ...projectRef.current, nodes, edges, updatedAt: Date.now() })
+    const { nodes, edges, clips } = JSON.parse(prev) as { nodes: CNode[]; edges: CEdge[]; clips?: Clip[] }
+    onChange({ ...projectRef.current, nodes, edges, clips: clips ?? projectRef.current.clips, updatedAt: Date.now() })
   }, [onChange])
   const redo = useCallback(() => {
     const next = futureRef.current[0]; if (!next) return
     setHistory(h => [...h, snapshot()])
     setFuture(f => f.slice(1))
-    const { nodes, edges } = JSON.parse(next) as { nodes: CNode[]; edges: CEdge[] }
-    onChange({ ...projectRef.current, nodes, edges, updatedAt: Date.now() })
+    const { nodes, edges, clips } = JSON.parse(next) as { nodes: CNode[]; edges: CEdge[]; clips?: Clip[] }
+    onChange({ ...projectRef.current, nodes, edges, clips: clips ?? projectRef.current.clips, updatedAt: Date.now() })
   }, [onChange])
 
   const toWorld = useCallback((clientX: number, clientY: number): Pt => {
@@ -166,6 +168,7 @@ export default function Canvas({ project, selectedId, onSelect, onChange }: Canv
       ...p,
       nodes: p.nodes.filter(n => !ids.has(n.id)),
       edges: p.edges.filter(e => !ids.has(e.from) && !ids.has(e.to)),
+      clips: p.clips.filter(c => !ids.has(c.nodeId)),
     })
     setMulti(new Set()); onSelect('')
   }, [commit, onSelect, selEdge])
@@ -192,12 +195,14 @@ export default function Canvas({ project, selectedId, onSelect, onChange }: Canv
           y: (el.clientHeight / 2 - vpRef.current.y) / vpRef.current.k - NODE_H[type] / 2 }
       : { x: 200, y: 200 })
     const jitter = (p.nodes.length % 5) * 26
+    const channel = channelFor(defaultsRef.current, nodeKind(type))
     const n: CNode = {
       id: uid(), type, title: NODE_LABEL[type] + '节点',
       x: at ? center.x : center.x + jitter, y: at ? center.y : center.y + jitter,
       prompt: '', content: type === 'sticky' ? '写下导演备注…' : type === 'text' ? '' : '',
-      aspect: '16:9', duration: 5, providerId: 'muse-validation',
-      model: 'muse-verify-' + nodeKind(type),
+      aspect: p.nodes.find(x => x.type === 'image' || x.type === 'video' || x.type === 'storyboard')?.aspect ?? '16:9',
+      duration: 5, providerId: channel.providerId,
+      model: channel.model,
       order: Math.max(0, ...p.nodes.map(x => x.order)) + 1, shot: '中景',
       takes: [], starTakeId: '', annotations: [], versions: [], status: 'idle',
     }
@@ -608,7 +613,7 @@ function NodeCard({ n, selected, multiSelected, rel, hasDirectorNote, linkHover,
   const color = TYPE_COLOR[n.type]
   const starTake = n.takes.find(t => t.id === n.starTakeId)
   const hue = starTake?.hue ?? (n.type === 'video' ? 258 : n.type === 'image' ? 222 : 322)
-  const statusLabel = n.type === 'sticky' ? '注入下游' : STATUS_LABEL[n.status]
+  const statusLabel = n.type === 'sticky' ? '导演备注' : n.type === 'group' ? '不生成' : STATUS_LABEL[n.status]
   const meta = [
     NODE_LABEL[n.type],
     (n.type === 'image' || n.type === 'video' || n.type === 'storyboard') ? n.aspect : '',
@@ -616,7 +621,7 @@ function NodeCard({ n, selected, multiSelected, rel, hasDirectorNote, linkHover,
     n.type === 'storyboard' ? n.shot : '',
     n.takes.length ? n.takes.length + ' Take' : '',
     n.annotations.length ? n.annotations.length + ' 标注' : '',
-    n.type === 'sticky' ? '注入下游提示词' : n.model,
+    n.type === 'sticky' ? '导演备注 · 不生成' : n.type === 'group' ? '组 · 不生成' : n.model,
   ].filter(Boolean).join(' · ')
 
   return (
@@ -639,7 +644,7 @@ function NodeCard({ n, selected, multiSelected, rel, hasDirectorNote, linkHover,
       <div className="cvx-node-head">
         <span className="cvx-node-icon"><Icon d={TYPE_ICON[n.type]} size={18} /></span>
         <strong title={n.title}>{n.title}</strong>
-        <span className={'cvx-status ' + (n.type === 'sticky' ? 'done' : n.status)}>
+        <span className={'cvx-status ' + (n.type === 'sticky' || n.type === 'group' ? 'done' : n.status)}>
           <i />{statusLabel}
         </span>
       </div>
@@ -688,7 +693,7 @@ function NodeCard({ n, selected, multiSelected, rel, hasDirectorNote, linkHover,
       {(n.type === 'text' || n.type === 'sticky' || n.type === 'group') && (
         <div className={'cvx-node-body' + (n.type === 'sticky' ? ' sticky' : '')}>
           {n.type === 'group'
-            ? '组 · 把相关节点收在一起，统一整理与运行'
+            ? '组 · 把相关节点收在一起整理（组本身不参与生成）'
             : (n.content || n.prompt || (n.type === 'sticky' ? '写下导演备注…' : '未填写内容'))}
           <span className="cvx-watermark"><Icon d={TYPE_ICON[n.type]} size={64} /></span>
         </div>

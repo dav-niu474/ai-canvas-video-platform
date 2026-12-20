@@ -21,7 +21,7 @@ export interface Project {
   nodes: CNode[]; edges: CEdge[]; clips: Clip[]
 }
 export interface PModel { name: string; kind: Kind }
-export interface Provider { id: string; name: string; baseUrl: string; apiKey: string; models: PModel[]; preset?: boolean }
+export interface Provider { id: string; name: string; baseUrl: string; apiKey: string; models: PModel[]; preset?: boolean; apiType?: string }
 export type Defaults = Record<Kind, string>
 
 export const uid = () => Math.random().toString(36).slice(2, 10)
@@ -32,8 +32,18 @@ export const NODE_LABEL: Record<NodeType, string> = {
 export const nodeKind = (t: NodeType): Kind =>
   t === 'image' ? 'image' : t === 'video' ? 'video' : t === 'audio' ? 'audio' : 'text'
 
+function inferPresetApiType(name: string, baseUrl: string): string {
+  const u = (baseUrl + name).toLowerCase()
+  if (u.includes('anthropic') || u.includes('claude')) return 'Anthropic'
+  if (u.includes('generativelanguage') || u.includes('gemini')) return 'Google Gemini'
+  if (u.includes('volces') || u.includes('火山') || u.includes('豆包') || u.includes('即梦')) return '火山引擎'
+  if (u.includes('comfy') || u.includes('localhost')) return 'ComfyUI'
+  return 'OpenAI 兼容'
+}
+
 const preset = (name: string, baseUrl: string, models: [string, Kind][]): Provider => ({
   id: 'p-' + name.replace(/[^a-z0-9]+/gi, '-').toLowerCase(), name, baseUrl, apiKey: '', preset: true,
+  apiType: inferPresetApiType(name, baseUrl),
   models: models.map(([n, kind]) => ({ name: n, kind })),
 })
 
@@ -58,7 +68,7 @@ export const PRESET_PROVIDERS: Provider[] = [
 ]
 
 export const VALIDATION_PROVIDER: Provider = {
-  id: 'muse-validation', name: 'Muse 验证通道', baseUrl: '', apiKey: '', preset: true,
+  id: 'muse-validation', name: 'Muse 验证通道', baseUrl: '', apiKey: '', preset: true, apiType: 'Muse 验证通道',
   models: [
     { name: 'muse-verify-text', kind: 'text' }, { name: 'muse-verify-image', kind: 'image' },
     { name: 'muse-verify-video', kind: 'video' }, { name: 'muse-verify-audio', kind: 'audio' },
@@ -70,17 +80,37 @@ export const DEFAULT_DEFAULTS: Defaults = {
   video: 'muse-validation|muse-verify-video', audio: 'muse-validation|muse-verify-audio',
 }
 
+/** 解析某类默认渠道 "providerId|model"，无效时回退验证通道。 */
+export function channelFor(defaults: Defaults, kind: Kind): { providerId: string; model: string } {
+  const raw = defaults?.[kind] ?? ''
+  const i = raw.indexOf('|')
+  if (i > 0 && i < raw.length - 1) return { providerId: raw.slice(0, i), model: raw.slice(i + 1) }
+  return { providerId: VALIDATION_PROVIDER.id, model: 'muse-verify-' + kind }
+}
+
+export interface TemplateSpec {
+  aspect?: string
+  hue?: number
+  /** 额外追加一个该类型节点（入口/模板差异化） */
+  extra?: NodeType
+  /** 追加一条字幕轨片段 */
+  subtitle?: boolean
+  /** 追加配乐音频节点 + 音乐轨片段 */
+  music?: boolean
+}
+
 const node = (p: Partial<CNode> & { type: NodeType; title: string; x: number; y: number }): CNode => ({
   id: uid(), prompt: '', content: '', aspect: '16:9', duration: 5, providerId: 'muse-validation',
   model: 'muse-verify-' + nodeKind(p.type), order: 0, shot: '中景', takes: [], starTakeId: '',
   annotations: [], versions: [], status: 'idle', ...p,
 })
 
-export function seedProject(name = '示例工程 · 雨夜来信'): Project {
+export function seedProject(name = '示例工程 · 雨夜来信', spec: TemplateSpec = {}): Project {
+  const aspect = spec.aspect ?? '16:9'
   const t = node({ type: 'text', title: '剧本梗概', x: 40, y: 300, order: 0, prompt: '雨夜，便利店店员收到一封来自十年前的信，决定去赴约。', content: '雨夜，便利店店员收到一封来自十年前的信，决定去赴约。' })
-  const s = node({ type: 'storyboard', title: '分镜 1 · 开场', x: 460, y: 260, order: 1, duration: 4, shot: '景别未定', prompt: '雨夜街道，便利店暖光溢出，店员推门望向雨幕。' })
-  const img = node({ type: 'image', title: '关键帧', x: 880, y: 260, order: 2, aspect: '16:9', prompt: '半写实 3D CG，透明伞，奶油针织开衫，电影感暖光。' })
-  const v = node({ type: 'video', title: '镜头 1 视频', x: 1300, y: 260, order: 3, duration: 5, aspect: '16:9', prompt: '女孩缓慢回头看向镜头，雨丝与街道倒影。' })
+  const s = node({ type: 'storyboard', title: '分镜 1 · 开场', x: 460, y: 260, order: 1, duration: 4, aspect, shot: '景别未定', prompt: '雨夜街道，便利店暖光溢出，店员推门望向雨幕。' })
+  const img = node({ type: 'image', title: '关键帧', x: 880, y: 260, order: 2, aspect, prompt: '半写实 3D CG，透明伞，奶油针织开衫，电影感暖光。' })
+  const v = node({ type: 'video', title: '镜头 1 视频', x: 1300, y: 260, order: 3, duration: 5, aspect, prompt: '女孩缓慢回头看向镜头，雨丝与街道倒影。' })
   const sticky = node({ type: 'sticky', title: '导演备注', x: 460, y: 640, order: 4, content: '全片冷蓝雨幕 + 暖黄灯光，镜头运动克制，人物不看镜头。' })
   const a = node({ type: 'audio', title: '旁白配音', x: 880, y: 640, order: 5, duration: 4, prompt: '那天雨下得很大，她却记得回头。' })
   const clips: Clip[] = [
@@ -88,14 +118,29 @@ export function seedProject(name = '示例工程 · 雨夜来信'): Project {
     { id: uid(), track: 'video', title: '镜头 1 视频', start: 4, duration: 5, nodeId: v.id, volume: 100, fadeIn: 0, fadeOut: 0, transition: '叠化', text: '', hue: 265 },
     { id: uid(), track: 'voice', title: '旁白配音', start: 0, duration: 4, nodeId: a.id, volume: 100, fadeIn: 0.2, fadeOut: 0.2, transition: '硬切', text: '那天雨下得很大，她却记得回头。', hue: 160 },
   ]
+  const nodes = [t, s, img, v, sticky, a]
+  const edges: CEdge[] = [
+    { id: uid(), from: t.id, to: s.id }, { id: uid(), from: s.id, to: img.id },
+    { id: uid(), from: img.id, to: v.id }, { id: uid(), from: sticky.id, to: s.id },
+    { id: uid(), from: s.id, to: a.id }, { id: uid(), from: img.id, to: a.id },
+  ]
+  if (spec.subtitle) {
+    clips.push({ id: uid(), track: 'subtitle', title: '字幕', start: 0, duration: 4, nodeId: a.id, volume: 100, fadeIn: 0, fadeOut: 0, transition: '硬切', text: '那天雨下得很大，她却记得回头。', hue: 45 })
+  }
+  if (spec.music) {
+    const m = node({ type: 'audio', title: '背景配乐', x: 1300, y: 640, order: nodes.length, duration: 9, prompt: '克制的钢琴与弦乐铺底，不抢旁白。' })
+    nodes.push(m); edges.push({ id: uid(), from: s.id, to: m.id })
+    clips.push({ id: uid(), track: 'music', title: '背景配乐', start: 0, duration: 9, nodeId: m.id, volume: 35, fadeIn: 0.5, fadeOut: 1, transition: '淡入淡出', text: '', hue: 280 })
+  }
+  if (spec.extra) {
+    const titles: Partial<Record<NodeType, string>> = { image: '额外关键帧', video: '额外镜头视频', audio: '额外配音', text: '补充文案', storyboard: '分镜 2 · 续' }
+    const ex = node({ type: spec.extra, title: titles[spec.extra] ?? NODE_LABEL[spec.extra] + '节点', x: 1300, y: 640, order: nodes.length, aspect, duration: 5 })
+    nodes.push(ex)
+    const from = spec.extra === 'image' ? img : spec.extra === 'video' ? v : s
+    edges.push({ id: uid(), from: from.id, to: ex.id })
+  }
   return {
-    id: uid(), name, hue: 222, updatedAt: Date.now(),
-    nodes: [t, s, img, v, sticky, a],
-    edges: [
-      { id: uid(), from: t.id, to: s.id }, { id: uid(), from: s.id, to: img.id },
-      { id: uid(), from: img.id, to: v.id }, { id: uid(), from: sticky.id, to: s.id },
-      { id: uid(), from: s.id, to: a.id }, { id: uid(), from: img.id, to: a.id },
-    ],
-    clips,
+    id: uid(), name, hue: spec.hue ?? 222, updatedAt: Date.now(),
+    nodes, edges, clips,
   }
 }

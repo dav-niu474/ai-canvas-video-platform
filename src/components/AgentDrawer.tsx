@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
-import { uid, type Clip, type CNode, type Project } from '../types'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { uid, nodeKind, channelFor, type Clip, type CNode, type Defaults, type Project } from '../types'
 import './AgentDrawer.css'
 
 interface Props {
   project: Project
+  defaults: Defaults
   onClose: () => void
   onApplyProject: (p: Project) => void
 }
@@ -27,12 +28,11 @@ interface ProposalGroup {
 const SHOTS = ['远景', '中景', '近景', '特写', '过肩镜头', '俯拍']
 const PROMPT_SUFFIX = '，电影感光影，镜头运动克制，主体清晰，画面细节丰富，色彩统一'
 
-function makeNode(part: Partial<CNode> & Pick<CNode, 'type' | 'title' | 'x' | 'y'>): CNode {
-  const kind = part.type === 'image' ? 'image' : part.type === 'video' ? 'video'
-    : part.type === 'audio' ? 'audio' : 'text'
+function makeNode(defaults: Defaults, part: Partial<CNode> & Pick<CNode, 'type' | 'title' | 'x' | 'y'>): CNode {
+  const channel = channelFor(defaults, nodeKind(part.type))
   return {
     id: uid(), prompt: '', content: '', aspect: '16:9', duration: 5,
-    providerId: 'muse-validation', model: 'muse-verify-' + kind, order: 0,
+    providerId: channel.providerId, model: channel.model, order: 0,
     shot: '中景', takes: [], starTakeId: '', annotations: [], versions: [],
     status: 'idle', ...part,
   }
@@ -42,35 +42,45 @@ function splitSentences(text: string): string[] {
   return text.split(/(?<=[。！？!?；;])|\n+/).map(s => s.trim()).filter(s => s.length >= 4)
 }
 
-function buildProposals(project: Project): ProposalGroup[] {
+function buildProposals(project: Project, defaults: Defaults): ProposalGroup[] {
   const groups: ProposalGroup[] = []
   const maxX = project.nodes.reduce((m, n) => Math.max(m, n.x), 0)
-  const maxOrder = project.nodes.reduce((m, n) => Math.max(m, n.order), 0)
 
   /* 1) 拆分镜：文本节点按句拆成镜头 */
   const textNode = project.nodes.find(n => n.type === 'text' && (n.content || n.prompt).trim())
   const sentences = textNode ? splitSentences(textNode.content || textNode.prompt) : []
-  const storyboardCount = project.nodes.filter(n => n.type === 'storyboard').length
-  if (textNode && sentences.length > storyboardCount) {
+  const storyboardNodes = project.nodes.filter(n => n.type === 'storyboard')
+  const storyboardCount = storyboardNodes.length
+  const norm = (t: string) => t.replace(/[\s。！？!?；;，,、：:「」『』“”"'']/g, '')
+  const existingContent = new Set(storyboardNodes.flatMap(n => [norm(n.prompt), norm(n.content), norm(n.title)]).filter(Boolean))
+  const seenSentences = new Set<string>()
+  const newSentences = sentences.filter(s => {
+    const k = norm(s)
+    if (!k || existingContent.has(k) || seenSentences.has(k)) return false
+    seenSentences.add(k)
+    return true
+  })
+  if (textNode && newSentences.length) {
     const baseX = maxX + 440
+    const skipped = sentences.length - newSentences.length
     groups.push({
       key: 'storyboard',
       title: '拆分镜',
-      desc: `把「${textNode.title}」按叙事句拆成 ${sentences.length} 个镜头，已有 ${storyboardCount} 个分镜，逐项勾选要新增的。`,
-      items: sentences.map((s, i) => {
+      desc: `把「${textNode.title}」按叙事句拆分：${newSentences.length} 句尚无对应分镜${skipped ? `，${skipped} 句已有分镜内容已跳过` : ''}（现有 ${storyboardCount} 个分镜），逐项勾选要新增的。`,
+      items: newSentences.map((s, i) => {
         const shot = SHOTS[i % SHOTS.length]
         const duration = Math.min(8, Math.max(3, Math.round(s.length / 6)))
         return {
-          id: `sb-${i}-${s.slice(0, 12)}`,
-          label: `分镜 ${i + 1} · ${shot} · ${duration}s`,
+          id: `sb-${norm(s).slice(0, 24)}`,
+          label: `分镜 ${storyboardCount + i + 1} · ${shot} · ${duration}s`,
           detail: s,
           after: `+ 新增分镜节点（${shot}，${duration} 秒），自动连线自「${textNode.title}」`,
-          cost: '本地规则 ¥0 · 后续出图预估 ¥0.2/张',
+          cost: '本地规则无调用费用 · 后续生成费用未知（取决于供应商定价）',
           apply: (p: Project) => {
-            const node = makeNode({
-              type: 'storyboard', title: `分镜 ${i + 1} · ${s.slice(0, 10)}`,
+            const node = makeNode(defaults, {
+              type: 'storyboard', title: `分镜 ${storyboardCount + i + 1} · ${s.slice(0, 10)}`,
               x: baseX, y: 120 + i * 300, prompt: s, shot, duration,
-              order: maxOrder + 1 + i,
+              order: Math.max(-1, ...p.nodes.map(x => x.order)) + 1,
             })
             return {
               ...p, updatedAt: Date.now(),
@@ -98,11 +108,11 @@ function buildProposals(project: Project): ProposalGroup[] {
         detail: n.prompt.length < 18 ? '提示词偏短，主体与氛围信息不足' : '缺少光影、镜头运动与画质描述',
         before: n.prompt,
         after: n.prompt.replace(/[。．.]$/, '') + PROMPT_SUFFIX + '。',
-        cost: '本地规则 ¥0 · 不触发重新生成',
+        cost: '本地规则无调用费用 · 不触发重新生成',
         apply: (p: Project) => ({
           ...p, updatedAt: Date.now(),
-          nodes: p.nodes.map(x => x.id === n.id
-            ? { ...x, versions: [...x.versions, x.prompt], prompt: n.prompt.replace(/[。．.]$/, '') + PROMPT_SUFFIX + '。' }
+          nodes: p.nodes.map(x => x.id === n.id && !x.prompt.includes('电影感光影')
+            ? { ...x, versions: [...x.versions, x.prompt], prompt: x.prompt.replace(/[。．.]$/, '') + PROMPT_SUFFIX + '。' }
             : x),
         }),
       })),
@@ -129,8 +139,8 @@ function buildProposals(project: Project): ProposalGroup[] {
         label: `补字幕轨 · ${lines.length} 条`,
         detail: voiceClips.length ? '按旁白轨文本与时间对齐生成字幕' : '按剧本文本均分到成片时长生成字幕',
         after: lines.map(l => `${l.start.toFixed(1)}s「${l.text.slice(0, 18)}」`).join('；'),
-        cost: '本地规则 ¥0',
-        apply: (p: Project) => ({
+        cost: '本地规则无调用费用',
+        apply: (p: Project) => p.clips.some(c => c.track === 'subtitle') ? p : ({
           ...p, updatedAt: Date.now(),
           clips: [...p.clips, ...lines.map((l): Clip => ({
             id: uid(), track: 'subtitle', title: l.text.slice(0, 14),
@@ -149,12 +159,13 @@ function buildProposals(project: Project): ProposalGroup[] {
       label: `补配乐 · 全长 ${videoEnd.toFixed(0)}s`,
       detail: '新增配乐音频节点并在音乐轨铺满成片，首尾自动淡入淡出',
       after: '+ 音频节点「背景配乐」+ 音乐轨片段（淡入 0.5s / 淡出 1s）',
-      cost: '本地规则 ¥0 · 后续生成预估 ¥0.5/条',
+      cost: '本地规则无调用费用 · 后续生成费用未知（取决于供应商定价）',
       apply: (p: Project) => {
-        const node = makeNode({
-          type: 'audio', title: '背景配乐', x: maxX + 440, y: 120 + project.nodes.length * 40,
+        const node = makeNode(defaults, {
+          type: 'audio', title: '背景配乐', x: maxX + 440, y: 120 + p.nodes.length * 40,
           prompt: '克制的钢琴与弦乐铺底，情绪随剧情推进，不抢旁白。',
-          duration: Math.round(videoEnd), order: maxOrder + 1,
+          duration: Math.round(videoEnd),
+          order: Math.max(-1, ...p.nodes.map(x => x.order)) + 1,
         })
         const clip: Clip = {
           id: uid(), track: 'music', title: '背景配乐', start: 0, duration: videoEnd,
@@ -178,8 +189,8 @@ function buildProposals(project: Project): ProposalGroup[] {
   return groups
 }
 
-export default function AgentDrawer({ project, onClose, onApplyProject }: Props) {
-  const groups = useMemo(() => buildProposals(project), [project])
+export default function AgentDrawer({ project, defaults, onClose, onApplyProject }: Props) {
+  const groups = useMemo(() => buildProposals(project, defaults), [project, defaults])
   const allItems = useMemo(() => groups.flatMap(g => g.items), [groups])
   const [checked, setChecked] = useState<Set<string>>(() => new Set())
   const [receipt, setReceipt] = useState<{ at: number; labels: string[]; prev: Project } | null>(null)
@@ -190,9 +201,13 @@ export default function AgentDrawer({ project, onClose, onApplyProject }: Props)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  // 提案随项目变化重算时，默认全选新提案
+  // 提案随项目变化重算时，只默认勾选从未见过的新提案；已见过的保留用户勾选状态，不重置
+  const seenRef = useRef(new Set<string>())
   useEffect(() => {
-    setChecked(new Set(allItems.map(i => i.id)))
+    const fresh = allItems.filter(i => !seenRef.current.has(i.id))
+    if (!fresh.length) return
+    fresh.forEach(i => seenRef.current.add(i.id))
+    setChecked(prev => new Set([...prev, ...fresh.map(i => i.id)]))
   }, [allItems])
 
   const selected = allItems.filter(i => checked.has(i.id))
@@ -225,7 +240,7 @@ export default function AgentDrawer({ project, onClose, onApplyProject }: Props)
 
         <div className="ad-rule-note">
           <strong>提案制 · 本地规则</strong>
-          <span>以下提案由本地规则分析当前画布与时间线生成，不调用大模型、不产生费用。逐项勾选后才会应用到项目，应用前不会改动任何节点。</span>
+          <span>以下提案由本地规则分析当前画布与时间线生成，不调用大模型、不产生调用费用；后续若接入真实生成，费用取决于供应商定价、目前未知。逐项勾选后才会应用到项目，应用前不会改动任何节点。</span>
         </div>
 
         <div className="ad-body">
@@ -285,11 +300,16 @@ export default function AgentDrawer({ project, onClose, onApplyProject }: Props)
         <footer className="ad-foot">
           <div className="ad-foot-meta">
             <span>已选 {selected.length} 项</span>
-            <small>本地规则应用 ¥0 · 生成费用在点「运行」时另行确认</small>
+            <small>本地规则应用无调用费用 · 真实生成费用未知（当前走验证通道）</small>
           </div>
           <button className="ad-select-all" disabled={!allItems.length}
-            onClick={() => setChecked(checked.size === allItems.length ? new Set() : new Set(allItems.map(i => i.id)))}>
-            {checked.size === allItems.length && allItems.length ? '清空' : '全选'}
+            onClick={() => setChecked(prev => {
+              const next = new Set(prev)
+              const allOn = allItems.every(i => next.has(i.id))
+              allItems.forEach(i => allOn ? next.delete(i.id) : next.add(i.id))
+              return next
+            })}>
+            {allItems.length && allItems.every(i => checked.has(i.id)) ? '清空' : '全选'}
           </button>
           <button className="ad-apply" disabled={!selected.length} onClick={applySelected}>
             应用所选提案

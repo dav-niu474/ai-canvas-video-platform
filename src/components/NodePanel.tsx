@@ -12,7 +12,7 @@ export interface NodePanelProps {
   onChange: (n: CNode) => void
   onDelete: () => void
   onDuplicate: () => void
-  onGenerate: () => void
+  onGenerate: (qty: number) => void
   onClose: () => void
 }
 
@@ -78,10 +78,11 @@ export default function NodePanel({
   }, [pop])
 
   const applyDefaultChannel = () => {
-    const [pid, model] = defaultKey.split('|')
-    if (pid && model) patch({ providerId: pid, model })
+    const i = defaultKey.indexOf('|')
+    if (i > 0) patch({ providerId: defaultKey.slice(0, i), model: defaultKey.slice(i + 1) })
     setPop('')
   }
+  const nonGenerative = node.type === 'sticky' || node.type === 'group'
 
   const generating = node.status === 'generating' || node.status === 'queued'
   const paramsLabel = [
@@ -100,12 +101,12 @@ export default function NodePanel({
 
       {/* header: type label + title + channel + status */}
       <div className="npx-head">
-        <span className="npx-type-label">{NODE_LABEL[node.type]}生成</span>
+        <span className="npx-type-label">{NODE_LABEL[node.type]}{nonGenerative ? '' : '生成'}</span>
         <strong className="npx-title" title={node.title}>{node.title}</strong>
         <span className="npx-channel">
           {provider?.name ?? node.providerId} / {node.model}
           {isDefaultChannel && <em className="npx-default-tag">默认渠道</em>}
-          {provider && !provider.apiKey && <em className="npx-verify-tag">未配密钥 · 验证通道</em>}
+          {!nonGenerative && <em className="npx-verify-tag">当前走验证通道生成</em>}
         </span>
         <span className="npx-spacer" />
         <span className={'npx-status ' + node.status}><i />{STATUS_LABEL[node.status]}</span>
@@ -138,19 +139,20 @@ export default function NodePanel({
         <textarea
           className="npx-prompt" rows={3} value={promptValue}
           placeholder={node.type === 'sticky'
-            ? '导演备注：将注入所有下游节点的提示词…'
+            ? '导演备注：供下游节点参考（便签不参与生成，当前验证通道不会真正注入提示词）…'
             : node.type === 'text'
               ? '写下剧本 / 文案内容，下游节点会引用它…'
               : '描述你想生成的内容，可用 @图1 引用上游参考…（⌘↵ 生成）'}
           onChange={e => patchPrompt(e.target.value)}
           onKeyDown={e => {
-            if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !generating) onGenerate()
+            if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !generating && !nonGenerative) onGenerate(qty)
           }} />
         <span className="npx-char-count">{promptValue.length} 字</span>
       </div>
 
       {/* action row: model / params popovers + circular generate */}
       <div className="npx-actions">
+        {!nonGenerative && <>
         <div className="npx-pop-wrap">
           <button className={'npx-capsule' + (pop === 'model' ? ' on' : '')}
             onClick={() => setPop(pop === 'model' ? '' : 'model')}>
@@ -248,20 +250,23 @@ export default function NodePanel({
           )}
         </div>
 
+        </>}
         <span className="npx-spacer" />
         <span className="npx-gen-hint">
-          {generating ? '生成中，请稍候' : node.takes.length ? '再次生成将新增 Take' : '⌘↵ 快速生成'}
+          {nonGenerative
+            ? (node.type === 'sticky' ? '便签不参与生成，内容作导演备注' : '组节点不参与生成，仅作整理')
+            : generating ? '生成中，请稍候' : node.takes.length ? '再次生成将新增 Take' : '⌘↵ 快速生成'}
         </span>
-        <button className={'npx-generate' + (generating ? ' busy' : '')}
-          title={generating ? '生成中…' : '生成（⌘↵）'}
-          disabled={generating} onClick={onGenerate}>
+        {!nonGenerative && <button className={'npx-generate' + (generating ? ' busy' : '')}
+          title={generating ? '生成中…' : `生成 ${qty} 个 Take（⌘↵）`}
+          disabled={generating} onClick={() => onGenerate(qty)}>
           {generating
             ? <span className="npx-spinner" />
             : <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M12 19V5M5 12l7-7 7 7" />
               </svg>}
-        </button>
+        </button>}
       </div>
 
       {/* advanced drawer */}
@@ -276,8 +281,8 @@ export default function NodePanel({
               <span>渠道选择（{KIND_LABEL[kind]}）</span>
               <select value={node.providerId + '|' + node.model}
                 onChange={e => {
-                  const [pid, model] = e.target.value.split('|')
-                  patch({ providerId: pid, model })
+                  const i = e.target.value.indexOf('|')
+                  patch({ providerId: e.target.value.slice(0, i), model: e.target.value.slice(i + 1) })
                 }}>
                 {providers.flatMap(p => p.models
                   .filter(m => m.kind === kind)

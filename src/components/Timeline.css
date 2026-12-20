@@ -166,6 +166,7 @@
   position: absolute; top: 0; left: 0; font-size: 10.5px; line-height: 1; z-index: 1;
   background: rgba(240,107,168,.85); color: #fff; padding: 3px 7px; border-radius: 0 0 8px 0;
 }
+.tlx-clip:has(.tlx-clip-trans) .tlx-clip-title { padding-left: 36px; }
 .tlx-trim { position: absolute; top: 0; bottom: 0; width: 11px; cursor: ew-resize; z-index: 2; }
 .tlx-trim.left { left: 0; border-radius: 9px 0 0 9px; }
 .tlx-trim.right { right: 0; border-radius: 0 9px 9px 0; }
@@ -185,3 +186,44 @@
   .tlx-toolbar, .tlx-editor { padding: 8px 12px; }
   .tlx-msg { display: none; }
 }
+
+/* ===== Premium layer ===== */
+.tlx-root{background:#101116}
+.tlx-root button{border-radius:9px;background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.1);box-shadow:inset 0 1px 0 rgba(255,255,255,.05);font-weight:540}
+.tlx-root button:hover:not(:disabled){background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.2)}
+.tlx-root button.primary{background:linear-gradient(160deg,#fff,#dbdce2);border-color:transparent;box-shadow:0 5px 16px rgba(0,0,0,.45)}
+.tlx-root input,.tlx-root select{background:rgba(0,0,0,.3);border-color:rgba(255,255,255,.1);border-radius:8px;box-shadow:inset 0 1px 3px rgba(0,0,0,.4);font-variant-numeric:tabular-nums}
+.tlx-root input:focus,.tlx-root select:focus{border-color:rgba(240,107,168,.65);box-shadow:0 0 0 3px rgba(240,107,168,.16)}
+.tlx-mono,.tlx-tc,.tlx-screen-tc{font-variant-numeric:tabular-nums}
+.tlx-stage{background:radial-gradient(880px 360px at 50% -24%,rgba(120,130,180,.13),transparent 62%),linear-gradient(180deg,#15161c,#101116)}
+.tlx-screen{border-color:rgba(255,255,255,.12);border-radius:16px;box-shadow:0 0 0 1px rgba(0,0,0,.5),0 26px 60px rgba(0,0,0,.55),inset 0 0 90px rgba(0,0,0,.5)}
+.tlx-screen::after{content:'';position:absolute;inset:0;pointer-events:none;z-index:3;background:linear-gradient(180deg,rgba(255,255,255,.06),transparent 22%),radial-gradient(120% 100% at 50% 40%,transparent 62%,rgba(0,0,0,.34))}
+.tlx-screen-title{letter-spacing:.01em}
+.tlx-subtitle{backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.12);box-shadow:0 10px 28px rgba(0,0,0,.45)}
+.tlx-audio-badges span,.tlx-screen-tc{backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.14)}
+.tlx-transport .tlx-play{background:linear-gradient(160deg,#fff,#dbdce2);border-color:transparent;box-shadow:0 6px 20px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.7);transition:transform .16s cubic-bezier(.22,1,.36,1),box-shadow .16s}
+.tlx-transport .tlx-play:hover{transform:translateY(-1px);box-shadow:0 9px 26px rgba(0,0,0,.55)}
+.tlx-toolbar,.tlx-editor{background:rgba(22,23,29,.9);border-top-color:rgba(255,255,255,.07)}
+.tlx-sep{background:rgba(255,255,255,.1)}
+.tlx-ed-track{letter-spacing:.14em;font-weight:650}
+.tlx-body{background:#121318;border-top-color:rgba(255,255,255,.07)}
+.tlx-headers{background:linear-gradient(180deg,#1a1b21,#15161b);border-right-color:rgba(255,255,255,.09)}
+.tlx-ruler-head{letter-spacing:.09em;text-transform:uppercase;font-size:11px;border-bottom-color:rgba(255,255,255,.07)}
+.tlx-head{border-bottom-color:rgba(255,255,255,.05)}
+.tlx-count{font-variant-numeric:tabular-nums;background:rgba(0,0,0,.3);border-color:rgba(255,255,255,.09)}
+.tlx-ruler{border-bottom-color:rgba(255,255,255,.07);background-color:rgba(255,255,255,.015)}
+.tlx-tick{font-variant-numeric:tabular-nums;letter-spacing:.04em}
+.tlx-row{border-bottom-color:rgba(255,255,255,.05);background:repeating-linear-gradient(90deg,rgba(255,255,255,.022) 0 1px,transparent 1px 56px),#15161b}
+.tlx-row.off{background-color:#101116}
+.tlx-empty{color:#4e4f5a;letter-spacing:.02em}
+.tlx-clip{border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.16),inset 0 -12px 20px rgba(0,0,0,.18);transition:filter .15s,box-shadow .15s,opacity .15s}
+.tlx-clip:hover{filter:brightness(1.09)}
+.tlx-clip.selected{box-shadow:0 0 0 1.5px #f06ba8,0 0 18px rgba(240,107,168,.32),0 10px 26px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.18)}
+.tlx-clip-title{letter-spacing:.005em}
+.tlx-clip-sub{font-variant-numeric:tabular-nums}
+.tlx-trim{transition:background .13s}
+.tlx-clip:hover .tlx-trim{background:rgba(255,255,255,.14)}
+.tlx-trim:hover{background:rgba(255,255,255,.3)!important}
+.tlx-playhead{background:linear-gradient(180deg,#ff8fbe,#f06ba8);box-shadow:0 0 12px rgba(240,107,168,.55)}
+.tlx-scroll::-webkit-scrollbar{height:11px}
+.tlx-scroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border:3px solid transparent;background-clip:content-box;border-radius:99px}

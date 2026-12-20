@@ -192,3 +192,40 @@
   .pm-list { width: 100%; border-right: none; border-bottom: 1px solid var(--line, #2e2e36); max-height: 220px; }
   .pm-preset-wall, .pm-fields { grid-template-columns: 1fr; }
 }
+
+/* ===== Premium layer ===== */
+.pm-overlay{background:rgba(4,5,8,.66);backdrop-filter:blur(10px) saturate(1.25)}
+.pm{background:linear-gradient(175deg,#1b1c22,#131419);border-color:rgba(255,255,255,.13);border-radius:20px;box-shadow:0 40px 110px rgba(0,0,0,.72),0 8px 28px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.08)}
+.pm-head{border-bottom-color:rgba(255,255,255,.08)}
+.pm-head h2{letter-spacing:-.01em}
+.pm-close,.ad-close{border-radius:10px;background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.1);transition:color .15s,border-color .15s,transform .18s cubic-bezier(.22,1,.36,1)}
+.pm-close:hover{transform:rotate(90deg);border-color:rgba(255,255,255,.24)}
+.pm-list{background:rgba(0,0,0,.22);border-right-color:rgba(255,255,255,.08)}
+.pm-search{background:rgba(0,0,0,.32);border-color:rgba(255,255,255,.1);border-radius:11px;box-shadow:inset 0 1px 3px rgba(0,0,0,.4)}
+.pm-search:focus{border-color:rgba(125,211,252,.5);box-shadow:0 0 0 3px rgba(125,211,252,.15)}
+.pm-item{border-radius:12px;transition:background .14s,border-color .14s}
+.pm-item:hover{background:rgba(255,255,255,.05)}
+.pm-item.active{background:rgba(255,255,255,.075);border-color:rgba(255,255,255,.13);box-shadow:inset 2px 0 0 rgba(255,255,255,.7)}
+.pm-dot.ready{box-shadow:0 0 7px rgba(87,217,119,.85)}
+.pm-dot.verify{box-shadow:0 0 7px rgba(255,212,121,.7)}
+.pm-item em{font-variant-numeric:tabular-nums;background:rgba(255,255,255,.06)}
+.pm-add-custom{border-color:rgba(255,255,255,.16);border-radius:12px;transition:color .15s,border-color .15s,background .15s}
+.pm-add-custom:hover{background:rgba(255,255,255,.04)}
+.pm-none{line-height:1.7}
+.pm-default-card{background:linear-gradient(168deg,rgba(255,255,255,.045),rgba(255,255,255,.015));border-color:rgba(255,255,255,.09);border-radius:14px;box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+.pm-default-card select,.pm-fields input,.pm-fields select,.pm-add-model input,.pm-add-model select{background:rgba(0,0,0,.32);border-color:rgba(255,255,255,.1);border-radius:10px;box-shadow:inset 0 1px 3px rgba(0,0,0,.38)}
+.pm-default-card select:focus,.pm-fields input:focus,.pm-fields select:focus,.pm-add-model input:focus,.pm-add-model select:focus{border-color:rgba(125,211,252,.5);box-shadow:0 0 0 3px rgba(125,211,252,.15)}
+.pm-kind{border-color:rgba(255,255,255,.1);background:rgba(255,255,255,.05);letter-spacing:.04em}
+.pm-notice{background:rgba(46,160,110,.1);border-color:rgba(74,222,128,.28);border-radius:12px}
+.pm-detail{background:linear-gradient(170deg,rgba(255,255,255,.04),rgba(255,255,255,.012));border-color:rgba(255,255,255,.09);border-radius:16px;box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+.pm-badge{border-color:rgba(255,255,255,.13)}
+.pm-key-row button{background:linear-gradient(160deg,#fff,#dbdce2);border-radius:10px;box-shadow:0 5px 16px rgba(0,0,0,.42)}
+.pm-model{background:rgba(0,0,0,.26);border-color:rgba(255,255,255,.08);border-radius:11px;transition:border-color .14s,background .14s}
+.pm-model:hover{border-color:rgba(255,255,255,.16)}
+.pm-model.active{border-color:rgba(74,222,128,.32);background:rgba(46,160,110,.07)}
+.pm-preset{background:linear-gradient(168deg,rgba(255,255,255,.04),rgba(255,255,255,.012));border-color:rgba(255,255,255,.09);border-radius:14px;box-shadow:inset 0 1px 0 rgba(255,255,255,.05);transition:border-color .17s,transform .17s cubic-bezier(.22,1,.36,1),box-shadow .17s}
+.pm-preset:hover{border-color:rgba(255,255,255,.2);transform:translateY(-2px);box-shadow:0 14px 32px rgba(0,0,0,.45)}
+.pm-preset button,.pm-add-model button,.pm-model>button:not(.pm-model-del){background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.11);border-radius:9px}
+.pm-foot{background:rgba(0,0,0,.22);border-top-color:rgba(255,255,255,.08)}
+.pm-done{background:linear-gradient(160deg,#fff,#dbdce2);border-radius:11px;box-shadow:0 6px 18px rgba(0,0,0,.45);transition:transform .16s cubic-bezier(.22,1,.36,1),box-shadow .16s}
+.pm-done:hover{transform:translateY(-1px);box-shadow:0 9px 24px rgba(0,0,0,.5)}

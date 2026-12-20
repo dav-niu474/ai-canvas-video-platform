@@ -178,6 +178,10 @@ export default function Timeline({ project, onChange, onSelectNode }: Props) {
       .map(n => ({ start: 0, duration: n.duration, text: n.prompt, nodeId: n.id }))
     const all = [...sources.map(c => ({ start: c.start, duration: c.duration, text: c.text, nodeId: c.nodeId })), ...fallback]
     if (!all.length) { setMsg('没有台词：先在配音片段或分镜卡片里填写台词'); return }
+    const existingSubs = clips.filter(c => c.track === 'subtitle').length
+    if (existingSubs && !window.confirm(`已有 ${existingSubs} 条字幕，重新生成将删除并替换全部现有字幕，继续？`)) {
+      setMsg('已取消重新生成字幕，现有字幕保留'); return
+    }
     const subs: Clip[] = []
     for (const src of all) {
       const sentences = src.text.split(/(?<=[。！？!?…])\s*/).map(s => s.trim()).filter(Boolean)
@@ -208,7 +212,7 @@ export default function Timeline({ project, onChange, onSelectNode }: Props) {
   const exportDraft = () => {
     const draft = {
       draft_name: project.name,
-      format: 'jianying-draft-json（兼容结构，非官方 .draft 二进制）',
+      format: 'custom-json（借用剪映草稿字段命名，非官方结构，剪映可能无法直接导入）',
       duration_us: Math.round(contentEnd * 1e6),
       canvas: { width: 1920, height: 1080, ratio: '16:9' },
       tracks: TRACKS.map(t => ({
@@ -223,8 +227,8 @@ export default function Timeline({ project, onChange, onSelectNode }: Props) {
         })),
       })),
     }
-    download(new Blob([JSON.stringify(draft, null, 2)], { type: 'application/json' }), `${project.name}-剪映草稿.json`)
-    setMsg('剪映草稿 JSON 已下载（兼容结构，可据此在剪映侧重建轨道）')
+    download(new Blob([JSON.stringify(draft, null, 2)], { type: 'application/json' }), `${project.name}-轨道JSON-非官方结构.json`)
+    setMsg('轨道 JSON 已下载：借用剪映草稿字段命名的自定义结构，非官方格式，剪映可能无法直接导入，需自行转换或据此重建轨道')
   }
 
   const exportWebm = async () => {
@@ -288,7 +292,7 @@ export default function Timeline({ project, onChange, onSelectNode }: Props) {
     const blob = new Blob(chunks, { type: 'video/webm' })
     download(blob, `${project.name}.webm`)
     setExporting(-1)
-    setMsg(`WebM 已导出：${W}×${H} · 30fps · ${contentEnd.toFixed(1)}s · ${(blob.size / 1024).toFixed(0)} KB（浏览器端实时合成；MP4 需服务端转码）`)
+    setMsg(`WebM 已导出：${W}×${H} · 30fps · ${contentEnd.toFixed(1)}s · ${(blob.size / 1024).toFixed(0)} KB（占位画面、无声，未包含配音/音乐轨；浏览器端实时合成，MP4 需服务端转码）`)
   }
 
   const fitZoom = () => {
@@ -367,10 +371,10 @@ export default function Timeline({ project, onChange, onSelectNode }: Props) {
         <button onClick={fitZoom}>适应宽度</button>
         <span className="tlx-spacer" />
         {msg && <span className="tlx-msg">{msg}</span>}
-        <button onClick={exportDraft} title="下载剪映草稿兼容 JSON">导出剪映草稿 JSON</button>
+        <button onClick={exportDraft} title="下载自定义轨道 JSON：借用剪映草稿字段命名，非官方结构，剪映可能无法直接导入">导出轨道 JSON（非官方结构）</button>
         <button className="primary" disabled={exporting >= 0} onClick={exportWebm}
-          title="canvas captureStream + MediaRecorder 浏览器端实时合成">
-          {exporting >= 0 ? `合成 WebM ${exporting}%…` : '导出 WebM · 1280×720'}
+          title="占位画面、无声（不含配音/音乐轨）；canvas captureStream + MediaRecorder 浏览器端实时合成">
+          {exporting >= 0 ? `合成 WebM ${exporting}%…` : '导出 WebM 占位画面（无声）· 1280×720'}
         </button>
       </div>
 

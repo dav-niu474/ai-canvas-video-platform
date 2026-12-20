@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
-import type { Clip, Project } from '../types'
-import { uid } from '../types'
+import type { Clip, Defaults, Project } from '../types'
+import { uid, channelFor } from '../types'
 import './Storyboard.css'
 
 interface Props {
   project: Project
+  defaults: Defaults
   onChange: (p: Project) => void
   onSelectNode: (id: string) => void
 }
@@ -40,7 +41,7 @@ function reflowVideo(project: Project, nodes = project.nodes): Clip[] {
   return project.clips.map(c => byId.get(c.id) ?? c)
 }
 
-export default function Storyboard({ project, onChange, onSelectNode }: Props) {
+export default function Storyboard({ project, defaults, onChange, onSelectNode }: Props) {
   const [sel, setSel] = useState('')
   const shots = useMemo(
     () => project.nodes.filter(n => n.type === 'storyboard' || n.type === 'video').sort((a, b) => a.order - b.order),
@@ -103,10 +104,11 @@ export default function Storyboard({ project, onChange, onSelectNode }: Props) {
 
   const addShot = () => {
     const n = shots.length + 1
+    const channel = channelFor(defaults, 'text')
     const node = {
       id: uid(), type: 'storyboard' as const, title: `分镜 ${n}`, x: 460 + (n - 1) * 420, y: 260,
-      prompt: '', content: '', aspect: '16:9', duration: 4, providerId: 'muse-validation',
-      model: 'muse-verify-text', order: Math.max(-1, ...project.nodes.map(x => x.order)) + 1,
+      prompt: '', content: '', aspect: shots[0]?.aspect ?? '16:9', duration: 4, providerId: channel.providerId,
+      model: channel.model, order: Math.max(-1, ...project.nodes.map(x => x.order)) + 1,
       shot: '中景', takes: [], starTakeId: '', annotations: [], versions: [], status: 'idle' as const,
     }
     const clip: Clip = {
@@ -115,14 +117,19 @@ export default function Storyboard({ project, onChange, onSelectNode }: Props) {
       hue: (project.hue + n * 32) % 360,
     }
     commit([...project.nodes, node], [...project.clips, clip])
-    setSel(node.id); onSelectNode(node.id)
+    setSel(node.id) // 留在分镜板，不跳画布；点「定位节点」才跳转
   }
 
   const removeShot = (nodeId: string) => {
-    commit(
-      project.nodes.filter(n => n.id !== nodeId),
-      project.clips.filter(c => !(c.track === 'video' && c.nodeId === nodeId)),
-    )
+    // 级联删除该镜头的全部片段（视频/配音/字幕/音乐）与相关连线
+    const base = {
+      ...project,
+      nodes: project.nodes.filter(n => n.id !== nodeId),
+      clips: project.clips.filter(c => c.nodeId !== nodeId),
+      edges: project.edges.filter(e => e.from !== nodeId && e.to !== nodeId),
+      updatedAt: Date.now(),
+    }
+    onChange({ ...base, clips: reflowVideo(base, base.nodes) })
     if (sel === nodeId) setSel('')
   }
 
@@ -199,7 +206,7 @@ export default function Storyboard({ project, onChange, onSelectNode }: Props) {
                     <button disabled={i === shots.length - 1} onClick={() => move(i, 1)} title="右移（同步视频轨顺序）">右移 ▶</button>
                     <span className="sb-spacer" />
                     <button className="sb-locate" onClick={() => { setSel(node.id); onSelectNode(node.id) }}>定位节点</button>
-                    <button className="sb-del" onClick={() => removeShot(node.id)} title="删除镜头及视频轨片段">删除</button>
+                    <button className="sb-del" onClick={() => removeShot(node.id)} title="删除镜头及其视频/配音/字幕片段与连线">删除</button>
                   </div>
                 </div>
               </article>
