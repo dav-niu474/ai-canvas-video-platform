@@ -56,3 +56,16 @@ Node 24。部署到 Cloudflare Pages：构建命令 `npm install && npm run buil
 ## 许可
 
 MIT
+
+## 分支说明
+
+- `main`：生产分支，部署到 Cloudflare Pages
+- `feature/agent-director-assistant-phase1`：Agent 一期导演助手提案闭环开发分支（剧本拆分镜提案、提示词优化提案、提案 diff 卡确认/部分应用/撤销、成本预估标注、验收回执；大脑走文本默认渠道，未配置真实渠道时本地规则生成并标注）。未合并 main 前不部署生产。
+
+## 贡献：分支命名规范
+
+- `feature/<名称>`：新特性
+- `fix/<名称>`：修 bug
+- `docs/<名称>`：文档
+- `chore/<名称>`：杂务
+- `refactor/<名称>`：重构

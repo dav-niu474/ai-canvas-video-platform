@@ -102,7 +102,7 @@ export default function App() {
       {mode === 'board' && <Board project={project} update={updateProject} openCanvas={() => setMode('canvas')} />}
       {mode === 'timeline' && <Timeline project={project} update={updateProject} jumpNode={() => setMode('canvas')} />}
 
-      {showAgent && <Agent project={project} update={updateProject} close={() => setShowAgent(false)} notify={notify} />}
+      {showAgent && <Agent project={project} update={updateProject} store={store} close={() => setShowAgent(false)} notify={notify} />}
       {showProviders && <Providers store={store} setStore={setStore} close={() => setShowProviders(false)} notify={notify} />}
       {showPalette && <Palette close={() => setShowPalette(false)} go={(m) => { setMode(m); setShowPalette(false) }}
         openProviders={() => { setShowProviders(true); setShowPalette(false) }}
@@ -611,59 +611,134 @@ function Providers({ store, setStore, close, notify }: {
   )
 }
 
-/* ---------------- Agent copilot (local rules, labeled) ---------------- */
-function Agent({ project, update, close, notify }: {
-  project: Project; update: (p: Project) => void; close: () => void; notify: (m: string) => void
+/* ---------------- Agent copilot: director assistant phase 1 ----------------
+   Branch: feature/agent-director-assistant-phase1
+   Proposal loop: script-to-storyboard, prompt optimization, diff cards,
+   partial apply, undo, cost estimate (labeled), acceptance receipts.
+   Brain channel = text default channel; without a real configured channel
+   proposals are local-rule generated and labeled as such. */
+interface ProposalItem { id: string; label: string; diff: string; apply: (p: Project) => Project }
+interface Proposal { id: string; title: string; detail: string; cost: string; items: ProposalItem[] }
+interface Receipt { id: string; time: string; title: string; applied: string[]; skipped: number; source: string }
+
+function Agent({ project, update, store, close, notify }: {
+  project: Project; update: (p: Project) => void; store: Store; close: () => void; notify: (m: string) => void
 }) {
-  const proposals = useMemo(() => {
-    const list: { id: string; title: string; detail: string; apply: () => Project }[] = []
-    const shots = project.nodes.filter(n => n.type === 'storyboard')
-    if (shots.length < 3) list.push({
-      id: 'split', title: '拆分分镜：补中景与特写',
-      detail: '当前分镜较少，新增 2 个分镜节点并连线（本地规则提案）',
-      apply: () => {
-        const base = Math.max(0, ...project.nodes.map(n => n.order))
-        const mk = (title: string, shot: string, i: number): CNode => ({
-          id: uid(), type: 'storyboard', title, x: 380 + i * 320, y: 620, prompt: '承接上一镜，' + shot + '推进情绪。',
-          content: '', aspect: '9:16', duration: 4, providerId: 'muse-validation', model: 'muse-verify-text',
-          order: base + i + 1, shot, takes: [], starTakeId: '', annotations: [], versions: [], status: 'idle',
-        })
-        const a = mk('分镜 · 中景', '中景', 0), b = mk('分镜 · 特写', '特写', 1)
-        return { ...project, nodes: [...project.nodes, a, b], edges: [...project.edges, { id: uid(), from: a.id, to: b.id }] }
-      },
+  const [checked, setChecked] = useState<Record<string, boolean>>({})
+  const [receipts, setReceipts] = useState<Receipt[]>([])
+  const [undoStack, setUndoStack] = useState<string[]>([])
+  const [brainPid, brainModel] = store.defaults.text.split('|')
+  const brain = store.providers.find(p => p.id === brainPid)
+  const brainReal = !!brain?.apiKey && brainPid !== 'muse-validation'
+  const source = brainReal ? `大脑渠道 ${brain?.name} / ${brainModel}（真实调用未接入，仍为本地规则）` : '本地规则生成，未调用模型'
+
+  const proposals = useMemo<Proposal[]>(() => {
+    const list: Proposal[] = []
+    const script = project.nodes.find(n => n.type === 'text' && (n.prompt || n.content))
+    const shotCount = project.nodes.filter(n => n.type === 'storyboard').length
+    if (script) {
+      const beats = ['开场建立场景与人物', '中段推进冲突与情绪', '结尾特写留白收束']
+      list.push({
+        id: 'split-script', title: '剧本拆分镜（导演助手）',
+        detail: `基于文本节点「${script.title}」拆 ${beats.length} 个分镜，现有分镜 ${shotCount} 个`,
+        cost: '预估成本：本地规则 0；后续生成单价未知，不编造',
+        items: beats.map((beat, i) => ({
+          id: 'beat-' + i, label: `新增分镜 ${i + 1}：${beat}`,
+          diff: `+ 节点「分镜 ${shotCount + i + 1}」(${['全景', '中景', '特写'][i]}，4s) 并连线自剧本`,
+          apply: (p: Project) => {
+            const n: CNode = {
+              id: uid(), type: 'storyboard', title: `分镜 ${shotCount + i + 1} · ${beat.slice(0, 6)}`,
+              x: 380 + i * 320, y: 640, prompt: beat + '。' + (script.prompt || script.content),
+              content: '', aspect: '9:16', duration: 4, providerId: 'muse-validation', model: 'muse-verify-text',
+              order: Math.max(0, ...p.nodes.map(x => x.order)) + 1, shot: ['全景', '中景', '特写'][i],
+              takes: [], starTakeId: '', annotations: [], versions: [], status: 'idle',
+            }
+            return { ...p, nodes: [...p.nodes, n], edges: [...p.edges, { id: uid(), from: script.id, to: n.id }] }
+          },
+        })),
+      })
+    }
+    const weak = project.nodes.filter(n => n.type !== 'sticky' && n.type !== 'group' && n.prompt.length < 18)
+    if (weak.length) list.push({
+      id: 'prompt-opt', title: '提示词优化',
+      detail: `${weak.length} 个节点提示词过短，逐项确认后补强`,
+      cost: '预估成本：本地规则 0',
+      items: weak.map(n => ({
+        id: 'opt-' + n.id, label: `优化「${n.title}」`,
+        diff: `~ 提示词追加主体/光线/构图要素（原 ${n.prompt.length} 字）`,
+        apply: (p: Project) => ({ ...p, nodes: p.nodes.map(x => x.id === n.id
+          ? { ...x, prompt: (x.prompt || x.title) + '。主体清晰，电影感暖光，构图有纵深，细节丰富，情绪明确。' } : x) }),
+      })),
     })
     if (!project.clips.some(c => c.track === 'music')) list.push({
-      id: 'music', title: '补背景音乐轨', detail: '时间线暂无音乐，添加 9 秒背景音乐片段（本地规则提案）',
-      apply: () => ({ ...project, clips: [...project.clips, {
-        id: uid(), track: 'music' as const, title: '背景音乐', start: 0, duration: 9, nodeId: '',
-        volume: 35, fadeIn: 1, fadeOut: 1, transition: '硬切', text: '', hue: 300 }] }),
+      id: 'music', title: '补背景音乐轨', detail: '时间线暂无音乐',
+      cost: '预估成本：本地规则 0；音乐生成单价未知',
+      items: [{ id: 'music-1', label: '添加 9 秒背景音乐片段', diff: '+ 时间线音乐轨片段（音量 35%，淡入淡出 1s）',
+        apply: (p: Project) => ({ ...p, clips: [...p.clips, {
+          id: uid(), track: 'music' as const, title: '背景音乐', start: 0, duration: 9, nodeId: '',
+          volume: 35, fadeIn: 1, fadeOut: 1, transition: '硬切', text: '', hue: 300 }] }) }],
     })
-    if (!project.clips.some(c => c.track === 'subtitle')) list.push({
-      id: 'sub', title: '台词生成字幕', detail: '从配音台词生成字幕上轨（本地规则提案）',
-      apply: () => ({ ...project, clips: [...project.clips,
-        ...project.clips.filter(c => c.track === 'voice' && c.text).map(v => ({
-          id: uid(), track: 'subtitle' as const, title: '字幕', start: v.start, duration: v.duration,
-          nodeId: v.nodeId, volume: 100, fadeIn: 0, fadeOut: 0, transition: '硬切', text: v.text, hue: 40 }))] }),
-    })
-    const empty = project.nodes.filter(n => !n.prompt && n.type !== 'sticky' && n.type !== 'group')
-    if (empty.length) list.push({
-      id: 'prompt', title: `补齐 ${empty.length} 个空提示词`, detail: '为未填写提示词的节点填入占位草案，需人工确认（本地规则提案）',
-      apply: () => ({ ...project, nodes: project.nodes.map(n => !n.prompt && n.type !== 'sticky' && n.type !== 'group'
-        ? { ...n, prompt: '（草案）' + n.title + '：主体清晰，电影感光线，细节丰富。' } : n) }),
+    if (!project.clips.some(c => c.track === 'subtitle') && project.clips.some(c => c.track === 'voice' && c.text)) list.push({
+      id: 'sub', title: '台词生成字幕', detail: '从配音台词生成字幕上轨',
+      cost: '预估成本：本地规则 0',
+      items: [{ id: 'sub-1', label: '字幕上轨', diff: '+ 字幕轨片段与配音对齐',
+        apply: (p: Project) => ({ ...p, clips: [...p.clips,
+          ...p.clips.filter(c => c.track === 'voice' && c.text).map(v => ({
+            id: uid(), track: 'subtitle' as const, title: '字幕', start: v.start, duration: v.duration,
+            nodeId: v.nodeId, volume: 100, fadeIn: 0, fadeOut: 0, transition: '硬切', text: v.text, hue: 40 }))] }) }],
     })
     return list
   }, [project])
 
+  const isChecked = (pid: string, iid: string) => checked[pid + ':' + iid] !== false
+  const applyProposal = (proposal: Proposal) => {
+    const chosen = proposal.items.filter(i => isChecked(proposal.id, i.id))
+    if (!chosen.length) { notify('未勾选任何提案项'); return }
+    setUndoStack(s => [...s, JSON.stringify(project)])
+    let next = project
+    for (const item of chosen) next = item.apply(next)
+    update({ ...next, updatedAt: Date.now() })
+    setReceipts(r => [{
+      id: uid(), time: new Date().toLocaleTimeString('zh-CN'), title: proposal.title,
+      applied: chosen.map(c => c.label), skipped: proposal.items.length - chosen.length, source,
+    }, ...r])
+    notify(`已应用 ${chosen.length} 项，验收回执已生成`)
+  }
+  const undo = () => {
+    const prev = undoStack[undoStack.length - 1]; if (!prev) return
+    setUndoStack(undoStack.slice(0, -1)); update(JSON.parse(prev)); notify('已撤销上一次提案应用')
+  }
+
   return (
     <aside className="agent-drawer">
-      <div className="modal-head"><h2>Agent 副驾驶</h2><span className="spacer" /><button className="btn" onClick={close}>关闭</button></div>
-      <p className="muted">提案制：先提案、确认后才应用。当前为本地规则生成，未调用模型，界面如实标注。</p>
+      <div className="modal-head"><h2>Agent 导演助手 · 一期</h2><span className="spacer" />
+        <button className="btn" onClick={undo} disabled={!undoStack.length}>撤销应用</button>
+        <button className="btn" onClick={close}>关闭</button></div>
+      <p className="muted">提案闭环：提案 diff 卡 → 勾选部分应用 → 验收回执，可撤销。大脑走文本默认渠道（{brain?.name} / {brainModel}）；{source}。</p>
       {proposals.length ? proposals.map(p => (
         <div key={p.id} className="proposal">
           <strong>{p.title}</strong><p>{p.detail}</p>
-          <button className="btn primary" onClick={() => { update({ ...p.apply(), updatedAt: Date.now() }); notify('已应用提案：' + p.title) }}>确认应用</button>
+          <p className="cost-line">{p.cost}</p>
+          {p.items.map(item => (
+            <label key={item.id} className="proposal-item">
+              <input type="checkbox" checked={isChecked(p.id, item.id)}
+                onChange={e => setChecked(c => ({ ...c, [p.id + ':' + item.id]: e.target.checked }))} />
+              <span><strong>{item.label}</strong><small className="diff-line">{item.diff}</small></span>
+            </label>
+          ))}
+          <button className="btn primary" onClick={() => applyProposal(p)}>确认应用勾选项</button>
         </div>
       )) : <p className="muted">暂无提案，项目结构完整。</p>}
+      {receipts.length > 0 && <>
+        <h3>验收回执</h3>
+        {receipts.map(r => (
+          <div key={r.id} className="receipt">
+            <strong>{r.time} · {r.title}</strong>
+            {r.applied.map((a, i) => <div key={i}>✓ {a}</div>)}
+            <div className="muted">跳过 {r.skipped} 项 · 来源：{r.source}</div>
+          </div>
+        ))}
+      </>}
     </aside>
   )
 }

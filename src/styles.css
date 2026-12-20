@@ -199,3 +199,10 @@ input, select, textarea { background: #141417; border: 1px solid var(--line); bo
   .provider-list { border-right: none; padding-right: 0; }
   .provider-items { max-height: 220px; }
 }
+
+/* agent phase1 */
+.cost-line { color: #ffd479; font-size: 12px; }
+.proposal-item { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line); cursor: pointer; }
+.proposal-item small { display: block; color: var(--muted); }
+.diff-line { font-family: ui-monospace, monospace; }
+.receipt { border: 1px solid #2e4a34; background: #14201a; border-radius: 12px; padding: 12px 14px; }
