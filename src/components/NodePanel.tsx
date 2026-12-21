@@ -227,12 +227,12 @@ export default function NodePanel({
       {/* bottom row: icons / model capsule / params capsule / advanced / generate */}
       <div className="npx-actions">
         <button className={'npx-icon-btn' + (expanded ? ' on' : '')}
-          title={expanded ? '收起编辑区' : '展开编辑区'}
+          title={expanded ? '收起编辑区' : '展开编辑区'} aria-pressed={expanded}
           onClick={() => { setExpanded(v => !v); promptRef.current?.focus() }}>
           <Icon d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" size={20} />
         </button>
         <span className="npx-pop-wrap">
-          <button className={'npx-icon-btn' + (pop === 'library' ? ' on' : '')} title="提示词库"
+          <button className={'npx-icon-btn' + (pop === 'library' ? ' on' : '')} title="提示词库" aria-pressed={pop === 'library'}
             onClick={() => setPop(pop === 'library' ? '' : 'library')}>
             <Icon d="M6 3h12a1 1 0 0 1 1 1v17l-3.5-2.6L12 21l-3.5-2.6L5 21V4a1 1 0 0 1 1-1z" size={20} />
           </button>
@@ -257,7 +257,7 @@ export default function NodePanel({
 
         {!nonGenerative && <>
           <span className="npx-pop-wrap">
-            <button className={'npx-model-capsule' + (pop === 'model' ? ' on' : '')}
+            <button className={'npx-model-capsule' + (pop === 'model' ? ' on' : '')} aria-pressed={pop === 'model'}
               onClick={() => setPop(pop === 'model' ? '' : 'model')}>
               <span className="npx-model-badge">{modelBadge}</span>
               <span className="npx-model-capsule-name">{node.model}</span>
@@ -303,7 +303,7 @@ export default function NodePanel({
           </span>
 
           <span className="npx-pop-wrap">
-            <button className={'npx-params-capsule' + (pop === 'params' ? ' on' : '')}
+            <button className={'npx-params-capsule' + (pop === 'params' ? ' on' : '')} aria-pressed={pop === 'params'}
               onClick={() => setPop(pop === 'params' ? '' : 'params')}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M4 7h9M19 7h1M4 12h3M13 12h7M4 17h11M21 17h-1" /><circle cx="16" cy="7" r="2.2" /><circle cx="10" cy="12" r="2.2" /><circle cx="18" cy="17" r="2.2" /></svg>
               {paramsLabel}
@@ -383,7 +383,7 @@ export default function NodePanel({
             {node.type === 'sticky' ? '便签不参与生成，内容作导演备注' : '组节点不参与生成，仅作整理'}
           </span>
         )}
-        <button className={'npx-icon-btn' + (advanced ? ' on' : '')} title="高级属性"
+        <button className={'npx-icon-btn' + (advanced ? ' on' : '')} title="高级属性" aria-pressed={advanced}
           onClick={() => setAdvanced(a => !a)}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M4 7h9M19 7h1M4 12h3M13 12h7M4 17h11M21 17h-1" /><circle cx="16" cy="7" r="2.2" /><circle cx="10" cy="12" r="2.2" /><circle cx="18" cy="17" r="2.2" /></svg>
         </button>

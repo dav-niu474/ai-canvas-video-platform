@@ -74,6 +74,7 @@ export default function Canvas({ project, defaults, selectedId, onSelect, onChan
   const [linkDraft, setLinkDraft] = useState<{ fromId: string; dir: 'out' | 'in'; pos: Pt; hoverId: string } | null>(null)
   const [selEdge, setSelEdge] = useState('')
   const [handTool, setHandTool] = useState(true)
+  const [toolbarAction, setToolbarAction] = useState('')
   const [showShortcuts, setShowShortcuts] = useState(false)
   const uploadRef = useRef<HTMLInputElement>(null)
 
@@ -563,8 +564,8 @@ export default function Canvas({ project, defaults, selectedId, onSelect, onChan
           <div className="cvx-ui cvx-node-toolbar" style={{ left: cx, top }}
             onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
             {items.map(([action, label, d]) => (
-              <button key={action} className={'cvx-ntb-btn' + (action === 'delete' ? ' danger' : '')}
-                onClick={() => onNodeToolbar?.(action, n)}>
+              <button key={action} className={'cvx-ntb-btn' + (action === 'delete' ? ' danger' : '') + (toolbarAction === action ? ' on' : '')} aria-pressed={toolbarAction === action}
+                onClick={() => { setToolbarAction(action); onNodeToolbar?.(action, n) }}>
                 {action === 'info'
                   ? <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d={d} /></svg>
                   : <Icon d={d} size={19} />}
@@ -600,7 +601,7 @@ export default function Canvas({ project, defaults, selectedId, onSelect, onChan
         <button className="cvx-zoom-pct" title="恢复 100%"
           onClick={() => zoomCenter(1 / vp.k)}>{Math.round(vp.k * 100)}%</button>
         <button onClick={() => zoomCenter(1.18)} title="放大" aria-label="放大"><Icon d={UI_ICON.plus} size={17} /></button>
-        <button className={showShortcuts ? 'on' : ''} title="快捷键" aria-label="快捷键"
+        <button className={showShortcuts ? 'on' : ''} aria-pressed={showShortcuts} title="快捷键" aria-label="快捷键"
           onClick={() => setShowShortcuts(v => !v)}><Icon d={UI_ICON.keyboard} size={18} /></button>
         {showShortcuts && (
           <div className="cvx-shortcuts">
@@ -638,7 +639,7 @@ export default function Canvas({ project, defaults, selectedId, onSelect, onChan
       {/* bottom dock: icon-only, hand selected white circle */}
       <div className="cvx-ui cvx-dock" onPointerDown={e => e.stopPropagation()}>
         <button className={'cvx-dock-btn cvx-hand' + (handTool ? ' selected' : '')} title="手型工具（拖拽平移）"
-          aria-label="手型工具" onClick={() => setHandTool(true)}><Icon d={UI_ICON.hand} size={21} /></button>
+          aria-label="手型工具" aria-pressed={handTool} onClick={() => setHandTool(true)}><Icon d={UI_ICON.hand} size={21} /></button>
         <button className="cvx-dock-btn" title="撤销 (⌘Z)" aria-label="撤销" disabled={!history.length} onClick={undo}><Icon d={UI_ICON.undo} size={20} /></button>
         <button className="cvx-dock-btn" title="重做 (⇧⌘Z)" aria-label="重做" disabled={!future.length} onClick={redo}><Icon d={UI_ICON.redo} size={20} /></button>
         <button className="cvx-dock-btn" title="定位 / 适配全部节点" aria-label="定位全部节点" onClick={fit}><Icon d={UI_ICON.target} size={20} /></button>

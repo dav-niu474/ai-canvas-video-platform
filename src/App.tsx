@@ -293,15 +293,15 @@ export default function App() {
         <span className="save-state"><i />{saveOk ? '已保存到本地' : '本地保存失败'}</span>
         <div className="spacer" />
         <button className="pill" onClick={saveNow}>▣ 保存</button>
-        <button className="pill" onClick={() => setLibraryTab('templates')}>▦ 模板</button>
-        <button className="pill" onClick={() => setLibraryTab('assets')}>◈ 素材</button>
-        <button className="pill" onClick={() => setShowProvider(true)}>⚙ 供应商 <b className="badge">{store.providers.length}</b></button>
-        <button className="pill agent-pill" onClick={() => setShowAgent(true)}>✦ Agent</button>
+        <button className={'pill' + (libraryTab === 'templates' ? ' on' : '')} aria-pressed={libraryTab === 'templates'} onClick={() => setLibraryTab('templates')}>▦ 模板</button>
+        <button className={'pill' + (libraryTab === 'assets' ? ' on' : '')} aria-pressed={libraryTab === 'assets'} onClick={() => setLibraryTab('assets')}>◈ 素材</button>
+        <button className={'pill' + (showProvider ? ' on' : '')} aria-pressed={showProvider} onClick={() => setShowProvider(true)}>⚙ 供应商 <b className="badge">{store.providers.length}</b></button>
+        <button className={'pill agent-pill' + (showAgent ? ' on' : '')} aria-pressed={showAgent} onClick={() => setShowAgent(true)}>✦ Agent</button>
         <div className="seg">
           {([['canvas', '画布'], ['storyboard', '分镜板'], ['timeline', '时间线']] as [Mode, string][]).map(([m, label]) =>
-            <button key={m} className={mode === m ? 'on' : ''} onClick={() => setMode(m)}>{label}</button>)}
+            <button key={m} className={mode === m ? 'on' : ''} aria-pressed={mode === m} onClick={() => setMode(m)}>{label}</button>)}
         </div>
-        <button className="pill search-pill" onClick={() => setShowCmd(true)}>⌕ <span>⌘K</span></button>
+        <button className={'pill search-pill' + (showCmd ? ' on' : '')} aria-pressed={showCmd} onClick={() => setShowCmd(true)}>⌕ <span>⌘K</span></button>
         <button className="run-btn" onClick={runAll}>▶ 运行</button>
       </header>
       {queue.length > 0 && <div className="queue-bar">

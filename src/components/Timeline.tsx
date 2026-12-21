@@ -367,7 +367,7 @@ export default function Timeline({ project, onChange, onSelectNode }: Props) {
       {/* ===== 播放 + 编辑合并紧凑一行，导出完整可见 ===== */}
       <div className="tlx-bar">
         <button title="回到开头" aria-label="回到开头" onClick={() => setPlayhead(0)}>⏮</button>
-        <button className="tlx-play" title="播放 / 暂停（空格）"
+        <button className={'tlx-play' + (playing ? ' on' : '')} aria-pressed={playing} title="播放 / 暂停（空格）"
           onClick={() => { if (!playing && playhead >= contentEnd - 0.05) setPlayhead(0); setPlaying(p => !p) }}>
           {playing ? '❚❚ 暂停' : '▷ 播放'}
         </button>
@@ -378,7 +378,7 @@ export default function Timeline({ project, onChange, onSelectNode }: Props) {
         <button disabled={!selected} onClick={split} title="在播放头处分割选中片段（S）">✂ 分割</button>
         <button disabled={!selected} onClick={duplicate}>⧉ 复制</button>
         <button disabled={!selected} className="danger" onClick={remove} title="删除选中片段（Delete）">🗑 删除片段</button>
-        <button className={snap ? 'on' : ''} onClick={() => setSnap(v => !v)} title="拖拽时吸附片段边缘与播放头">◎ 吸附{snap ? '开' : '关'}</button>
+        <button className={snap ? 'on' : ''} aria-pressed={snap} onClick={() => setSnap(v => !v)} title="拖拽时吸附片段边缘与播放头">◎ 吸附{snap ? '开' : '关'}</button>
         <label className="tlx-zoom">缩放
           <input type="range" min={14} max={160} value={zoom} aria-label="时间线缩放"
             onChange={e => { userZoomRef.current = true; setZoom(+e.target.value) }} />
@@ -445,7 +445,7 @@ export default function Timeline({ project, onChange, onSelectNode }: Props) {
                 <div className="tlx-head-label">{t.icon} {t.label} <span className="tlx-count">{count}</span></div>
                 {t.note && <div className="tlx-head-note">{t.note}</div>}
                 <div className="tlx-head-actions">
-                  {t.toggle && <button className={isOff ? 'on' : ''} onClick={() => setOff(o => ({ ...o, [t.id]: !o[t.id] }))}>
+                  {t.toggle && <button className={isOff ? 'on' : ''} aria-pressed={isOff} onClick={() => setOff(o => ({ ...o, [t.id]: !o[t.id] }))}>
                     {isOff ? (t.toggle === '静音' ? '已静音' : '已隐藏') : t.toggle}
                   </button>}
                   {t.add && <button onClick={() => addClip(t.id)}>{t.add}</button>}
