@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  CNode, Project, Provider, Defaults, NODE_LABEL, KIND_LABEL, nodeKind,
+  CNode, Project, Provider, Defaults, NODE_LABEL, KIND_LABEL, nodeKind, uid,
 } from '../types'
 import './NodePanel.css'
 
@@ -14,42 +14,78 @@ export interface NodePanelProps {
   onDuplicate: () => void
   onGenerate: (qty: number) => void
   onClose: () => void
+  onProjectChange?: (p: Project) => void
+  actionSignal?: { kind: 'local' | 'info'; nonce: number } | null
 }
 
 const TYPE_COLOR: Record<CNode['type'], string> = {
-  text: '#38bdf8', storyboard: '#f472b6', image: '#a78bfa', video: '#818cf8',
-  audio: '#34d399', sticky: '#fbbf24', group: '#94a3b8',
+  text: '#60a5fa', storyboard: '#f59e0b', image: '#34d399', video: '#a78bfa',
+  audio: '#2dd4bf', sticky: '#fbbf24', group: '#94a3b8',
+}
+const TYPE_ICON: Record<CNode['type'], string> = {
+  text: 'M7 3h7l4 4v14H7z M14 3v4h4 M10 12h5M10 16h5',
+  storyboard: 'M4 6h16v12H4z M4 10h16M8.5 6L10 10M13.5 6L15 10M18.5 6L20 10',
+  image: 'M4 5h16v14H4z M4 16l5-5 3 3 3-3 5 5 M9 9h.01',
+  video: 'M4 6h13v12H4z M17 10l3-2v8l-3-2 M8.5 9.5l4 2.5-4 2.5z',
+  audio: 'M5 10v4M9 7v10M13 4v16M17 8v8M21 11v2',
+  sticky: 'M6 3h12v12l-4 4H6z M14 19v-4h4 M9 8h6M9 12h4',
+  group: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
 }
 const ASPECTS = ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9']
-const SHOTS = ['全景', '中景', '近景', '特写', '过肩', '俯拍']
+const SHOTS = ['景别未定', '全景', '中景', '近景', '特写', '过肩', '俯拍']
 const STATUS_LABEL: Record<CNode['status'], string> = {
   idle: '待生成', queued: '排队中', generating: '生成中…', done: '已生成', failed: '生成失败',
 }
+const PROMPT_TEMPLATES = [
+  '电影感，暖黄灯光与冷蓝雨幕对比，写实，浅景深。',
+  '半写实 3D CG，细腻材质，柔和体积光，画面干净。',
+  '手持跟拍，人物缓慢回头，环境声与雨声交织。',
+  '克制的钢琴与弦乐铺底，情绪递进，不抢旁白。',
+]
 
-type Pop = 'model' | 'params' | ''
+type Pop = 'model' | 'params' | 'refs' | 'library' | ''
+
+function Icon({ d, size = 19 }: { d: string; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d} />
+    </svg>
+  )
+}
 
 export default function NodePanel({
-  node, project, providers, defaults, onChange, onDelete, onDuplicate, onGenerate, onClose,
+  node, project, providers, defaults, onChange, onDelete, onDuplicate,
+  onGenerate, onProjectChange, actionSignal,
 }: NodePanelProps) {
   const [pop, setPop] = useState<Pop>('')
   const [advanced, setAdvanced] = useState(false)
+  const [infoOpen, setInfoOpen] = useState(false)
+  const [expanded, setExpanded] = useState(false)
   const [qty, setQty] = useState(1)
+  const [quality, setQuality] = useState('自动')
+  const [resolution, setResolution] = useState('2K')
   const [annotation, setAnnotation] = useState('')
   const [modelQuery, setModelQuery] = useState('')
   const rootRef = useRef<HTMLDivElement>(null)
+  const annotationRef = useRef<HTMLInputElement>(null)
+  const promptRef = useRef<HTMLTextAreaElement>(null)
 
   const kind = nodeKind(node.type)
-  const color = TYPE_COLOR[node.type]
   const provider = providers.find(p => p.id === node.providerId)
   const defaultKey = defaults[kind]
-  const isDefaultChannel = defaultKey === node.providerId + '|' + node.model
+  const nonGenerative = node.type === 'sticky' || node.type === 'group'
+  const generating = node.status === 'generating' || node.status === 'queued'
 
   const upstream = useMemo(() => project.edges
     .filter(e => e.to === node.id)
-    .map(e => project.nodes.find(n => n.id === e.from))
-    .filter((n): n is CNode => !!n), [project, node.id])
+    .map(e => ({ edge: e, node: project.nodes.find(n => n.id === e.from) }))
+    .filter((x): x is { edge: typeof x.edge; node: CNode } => !!x.node),
+  [project, node.id])
   const downstreamCount = useMemo(
     () => project.edges.filter(e => e.from === node.id).length, [project, node.id])
+  const refCandidates = useMemo(() => project.nodes.filter(n =>
+    n.id !== node.id && !upstream.some(u => u.node.id === n.id)), [project, node.id, upstream])
 
   const modelGroups = useMemo(() => providers
     .map(p => ({ p, models: p.models.filter(m => m.kind === kind
@@ -62,212 +98,297 @@ export default function NodePanel({
   const patchPrompt = (v: string) =>
     patch(isTextLike ? { content: v, prompt: v } : { prompt: v })
 
-  /* close popovers on outside click / Escape */
+  /* toolbar signals: 局部编辑 / 信息 */
   useEffect(() => {
-    if (!pop) return
+    if (!actionSignal) return
+    if (actionSignal.kind === 'local') {
+      setAdvanced(true)
+      window.setTimeout(() => annotationRef.current?.focus(), 60)
+    } else setInfoOpen(true)
+  }, [actionSignal])
+
+  useEffect(() => {
+    if (!pop && !infoOpen) return
     const down = (e: PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setPop('')
+      if (!rootRef.current?.contains(e.target as Node)) { setPop(''); setInfoOpen(false) }
     }
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setPop('') }
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setPop(''); setInfoOpen(false) }
+    }
     window.addEventListener('pointerdown', down)
     window.addEventListener('keydown', key)
     return () => {
       window.removeEventListener('pointerdown', down)
       window.removeEventListener('keydown', key)
     }
-  }, [pop])
+  }, [pop, infoOpen])
 
   const applyDefaultChannel = () => {
     const i = defaultKey.indexOf('|')
     if (i > 0) patch({ providerId: defaultKey.slice(0, i), model: defaultKey.slice(i + 1) })
     setPop('')
   }
-  const nonGenerative = node.type === 'sticky' || node.type === 'group'
+  const removeRef = (edgeId: string) =>
+    onProjectChange?.({ ...project, edges: project.edges.filter(e => e.id !== edgeId) })
+  const addRef = (fromId: string) => {
+    onProjectChange?.({ ...project, edges: [...project.edges, { id: uid(), from: fromId, to: node.id }] })
+    setPop('')
+  }
 
-  const generating = node.status === 'generating' || node.status === 'queued'
-  const paramsLabel = [
-    (node.type === 'image' || node.type === 'video' || node.type === 'storyboard') ? node.aspect : '',
-    (node.type === 'video' || node.type === 'audio' || node.type === 'storyboard') ? node.duration + 's' : '',
-    node.type === 'storyboard' ? node.shot : '',
-    qty > 1 ? '×' + qty : '',
-  ].filter(Boolean).join(' · ') || '参数'
+  const paramsLabel = (() => {
+    switch (node.type) {
+      case 'image': return `${quality} · ${resolution} · ${node.aspect} · ${qty} 张`
+      case 'video': return `${quality} · ${resolution === '2K' ? '1080p' : resolution} · ${node.aspect} · ${node.duration}s`
+      case 'storyboard': return `${quality} · ${node.aspect} · ${node.duration}s · ${node.shot}`
+      case 'audio': return `${quality} · ${node.duration}s · ${qty} 条`
+      case 'text': return `${quality} · 推理 · ${qty} 份`
+      default: return '参数'
+    }
+  })()
+
+  const modelBadge = (provider?.name ?? 'M').trim().charAt(0).toUpperCase() || 'M'
 
   return (
-    <div ref={rootRef} className="npx-panel"
-      style={{ ['--npx-c' as string]: color }}
+    <div ref={rootRef} className={'npx-panel' + (expanded ? ' expanded' : '')}
       onPointerDown={e => e.stopPropagation()}
       onDoubleClick={e => e.stopPropagation()}>
-      <span className="npx-gradient-line" />
-
-      {/* header: type label + title + channel + status */}
-      <div className="npx-head">
-        <span className="npx-type-label">{NODE_LABEL[node.type]}{nonGenerative ? '' : '生成'}</span>
-        <strong className="npx-title" title={node.title}>{node.title}</strong>
-        <span className="npx-channel">
-          {provider?.name ?? node.providerId} / {node.model}
-          {isDefaultChannel && <em className="npx-default-tag">默认渠道</em>}
-          {!nonGenerative && <em className="npx-verify-tag">当前走验证通道生成</em>}
-        </span>
-        <span className="npx-spacer" />
-        <span className={'npx-status ' + node.status}><i />{STATUS_LABEL[node.status]}</span>
-        <button className={'npx-ghost-btn' + (advanced ? ' on' : '')}
-          onClick={() => setAdvanced(a => !a)}>
-          高级 {advanced ? '▴' : '▾'}
-        </button>
-        <button className="npx-close" title="关闭面板" onClick={onClose}>×</button>
-      </div>
-
-      {/* reference strip: upstream nodes as @图N */}
-      <div className="npx-ref-strip">
-        <span className="npx-ref-label">参考</span>
-        {upstream.length ? upstream.map((u, i) => (
-          <span key={u.id} className={'npx-ref-chip' + (u.type === 'sticky' ? ' gold' : '')}
-            title={NODE_LABEL[u.type] + ' · ' + u.title}>
-            <b>@图{i + 1}</b>
-            <span className="npx-ref-dot" style={{ background: TYPE_COLOR[u.type] }} />
-            {u.title}
-            {u.type === 'sticky' && <em>导演备注</em>}
+      {/* 参考内容 */}
+      <div className="npx-ref-label">参考内容</div>
+      <div className="npx-ref-row">
+        {upstream.map(({ edge, node: u }, i) => (
+          <span key={edge.id} className="npx-ref-tile"
+            title={`@图${i + 1} · ${NODE_LABEL[u.type]} · ${u.title}`}
+            style={{ color: TYPE_COLOR[u.type] }}>
+            <Icon d={TYPE_ICON[u.type]} size={24} />
+            <button className="npx-ref-remove" title="移除参考"
+              onClick={() => removeRef(edge.id)}>×</button>
           </span>
-        )) : (
-          <span className="npx-ref-empty">暂无上游参考 — 从其他节点端点拖线到本节点即可引用</span>
-        )}
-        {downstreamCount > 0 && <span className="npx-ref-down">→ 供给 {downstreamCount} 个下游</span>}
-      </div>
-
-      {/* prompt */}
-      <div className="npx-prompt-box">
-        <textarea
-          className="npx-prompt" rows={3} value={promptValue}
-          placeholder={node.type === 'sticky'
-            ? '导演备注：供下游节点参考（便签不参与生成，当前验证通道不会真正注入提示词）…'
-            : node.type === 'text'
-              ? '写下剧本 / 文案内容，下游节点会引用它…'
-              : '描述你想生成的内容，可用 @图1 引用上游参考…（⌘↵ 生成）'}
-          onChange={e => patchPrompt(e.target.value)}
-          onKeyDown={e => {
-            if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !generating && !nonGenerative) onGenerate(qty)
-          }} />
-        <span className="npx-char-count">{promptValue.length} 字</span>
-      </div>
-
-      {/* action row: model / params popovers + circular generate */}
-      <div className="npx-actions">
-        {!nonGenerative && <>
-        <div className="npx-pop-wrap">
-          <button className={'npx-capsule' + (pop === 'model' ? ' on' : '')}
-            onClick={() => setPop(pop === 'model' ? '' : 'model')}>
-            <span className="npx-capsule-dot" style={{ background: color }} />
-            <span className="npx-capsule-main">{node.model}</span>
-            <span className="npx-capsule-sub">{provider?.name}</span>
-            <span className="npx-caret">▾</span>
+        ))}
+        <span className="npx-pop-wrap">
+          <button className="npx-ref-add" title="添加参考内容"
+            onClick={() => setPop(pop === 'refs' ? '' : 'refs')}>
+            <Icon d="M12 5v14M5 12h14" size={20} />
           </button>
-          {pop === 'model' && (
-            <div className="npx-popover npx-model-pop">
-              <div className="npx-pop-head">
-                <strong>{KIND_LABEL[kind]}模型渠道</strong>
-                <button className="npx-pop-link" onClick={applyDefaultChannel}>恢复默认</button>
-              </div>
-              <input className="npx-model-search" value={modelQuery} placeholder="搜索供应商 / 模型…"
-                onChange={e => setModelQuery(e.target.value)} />
-              <div className="npx-model-list">
-                {modelGroups.map(({ p, models }) => (
-                  <div key={p.id} className="npx-model-group">
-                    <div className="npx-model-group-name">
-                      {p.name}
-                      <span className={'npx-key-dot' + (p.apiKey ? ' ok' : '')}
-                        title={p.apiKey ? '已配密钥' : '未配密钥'} />
-                    </div>
-                    {models.map(m => {
-                      const active = node.providerId === p.id && node.model === m.name
-                      const isDef = defaultKey === p.id + '|' + m.name
-                      return (
-                        <button key={p.id + m.name}
-                          className={'npx-model-row' + (active ? ' active' : '')}
-                          onClick={() => { patch({ providerId: p.id, model: m.name }); setPop('') }}>
-                          <span className="npx-model-name">{m.name}</span>
-                          {isDef && <em className="npx-default-tag">默认</em>}
-                          {active && <span className="npx-check">✓</span>}
-                        </button>
-                      )
-                    })}
-                  </div>
-                ))}
-                {!modelGroups.length && <div className="npx-pop-empty">没有匹配的{KIND_LABEL[kind]}模型</div>}
-              </div>
+          {pop === 'refs' && (
+            <div className="npx-popover npx-ref-pop">
+              <div className="npx-pop-head"><strong>添加参考内容</strong></div>
+              {refCandidates.length ? refCandidates.map(c => (
+                <button key={c.id} className="npx-model-row" onClick={() => addRef(c.id)}>
+                  <span style={{ color: TYPE_COLOR[c.type], display: 'inline-flex' }}>
+                    <Icon d={TYPE_ICON[c.type]} size={17} />
+                  </span>
+                  <span className="npx-model-name">{c.title}</span>
+                  <em className="npx-ref-kind">{NODE_LABEL[c.type]}</em>
+                </button>
+              )) : <div className="npx-pop-empty">画布上暂无其他节点可引用</div>}
             </div>
           )}
-        </div>
-
-        <div className="npx-pop-wrap">
-          <button className={'npx-capsule' + (pop === 'params' ? ' on' : '')}
-            onClick={() => setPop(pop === 'params' ? '' : 'params')}>
-            <span className="npx-capsule-main">{paramsLabel}</span>
-            <span className="npx-caret">▾</span>
-          </button>
-          {pop === 'params' && (
-            <div className="npx-popover npx-params-pop">
-              {(node.type === 'image' || node.type === 'video' || node.type === 'storyboard') && (
-                <div className="npx-param-row">
-                  <span className="npx-param-label">画幅</span>
-                  <div className="npx-seg">
-                    {ASPECTS.map(a => (
-                      <button key={a} className={node.aspect === a ? 'active' : ''}
-                        onClick={() => patch({ aspect: a })}>{a}</button>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {(node.type === 'video' || node.type === 'audio' || node.type === 'storyboard') && (
-                <div className="npx-param-row">
-                  <span className="npx-param-label">时长</span>
-                  <input type="range" min="1" max="15" step="1" value={node.duration}
-                    onChange={e => patch({ duration: +e.target.value })} />
-                  <span className="npx-param-value">{node.duration}s</span>
-                </div>
-              )}
-              {node.type === 'storyboard' && (
-                <div className="npx-param-row">
-                  <span className="npx-param-label">景别</span>
-                  <div className="npx-seg">
-                    {SHOTS.map(s => (
-                      <button key={s} className={node.shot === s ? 'active' : ''}
-                        onClick={() => patch({ shot: s })}>{s}</button>
-                    ))}
-                  </div>
-                </div>
-              )}
-              <div className="npx-param-row">
-                <span className="npx-param-label">数量</span>
-                <div className="npx-seg">
-                  {[1, 2, 3, 4].map(q => (
-                    <button key={q} className={qty === q ? 'active' : ''}
-                      onClick={() => setQty(q)}>{q}</button>
-                  ))}
-                </div>
-                <span className="npx-param-hint">一次生成 {qty} 个 Take</span>
-              </div>
-            </div>
-          )}
-        </div>
-
-        </>}
-        <span className="npx-spacer" />
-        <span className="npx-gen-hint">
-          {nonGenerative
-            ? (node.type === 'sticky' ? '便签不参与生成，内容作导演备注' : '组节点不参与生成，仅作整理')
-            : generating ? '生成中，请稍候' : node.takes.length ? '再次生成将新增 Take' : '⌘↵ 快速生成'}
         </span>
-        {!nonGenerative && <button className={'npx-generate' + (generating ? ' busy' : '')}
-          title={generating ? '生成中…' : `生成 ${qty} 个 Take（⌘↵）`}
-          disabled={generating} onClick={() => onGenerate(qty)}>
-          {generating
-            ? <span className="npx-spinner" />
-            : <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 19V5M5 12l7-7 7 7" />
-              </svg>}
-        </button>}
+        {downstreamCount > 0 && <span className="npx-ref-down">供给 {downstreamCount} 个下游</span>}
       </div>
+
+      {/* borderless prompt */}
+      <textarea ref={promptRef} className="npx-prompt" value={promptValue}
+        placeholder={node.type === 'sticky'
+          ? '导演备注：供下游节点参考…'
+          : node.type === 'text'
+            ? '写下剧本 / 文案内容，下游节点会引用它…'
+            : '描述你想生成的内容，可用 @图1 引用参考内容…'}
+        onChange={e => patchPrompt(e.target.value)}
+        onKeyDown={e => {
+          if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !generating && !nonGenerative) onGenerate(qty)
+        }} />
+
+      {/* bottom row: icons / model capsule / params capsule / advanced / generate */}
+      <div className="npx-actions">
+        <button className={'npx-icon-btn' + (expanded ? ' on' : '')}
+          title={expanded ? '收起编辑区' : '展开编辑区'}
+          onClick={() => { setExpanded(v => !v); promptRef.current?.focus() }}>
+          <Icon d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" size={20} />
+        </button>
+        <span className="npx-pop-wrap">
+          <button className={'npx-icon-btn' + (pop === 'library' ? ' on' : '')} title="提示词库"
+            onClick={() => setPop(pop === 'library' ? '' : 'library')}>
+            <Icon d="M6 3h12a1 1 0 0 1 1 1v17l-3.5-2.6L12 21l-3.5-2.6L5 21V4a1 1 0 0 1 1-1z" size={20} />
+          </button>
+          {pop === 'library' && (
+            <div className="npx-popover npx-library-pop">
+              <div className="npx-pop-head"><strong>提示词库</strong></div>
+              {PROMPT_TEMPLATES.map(t => (
+                <button key={t} className="npx-model-row"
+                  onClick={() => {
+                    patchPrompt(promptValue ? promptValue.replace(/。?$/, '。') + t : t)
+                    setPop(''); promptRef.current?.focus()
+                  }}>
+                  <span className="npx-template-text">{t}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </span>
+
+        {!nonGenerative && <>
+          <span className="npx-pop-wrap">
+            <button className={'npx-model-capsule' + (pop === 'model' ? ' on' : '')}
+              onClick={() => setPop(pop === 'model' ? '' : 'model')}>
+              <span className="npx-model-badge">{modelBadge}</span>
+              <span className="npx-model-capsule-name">{node.model}</span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="2" strokeLinecap="round"><path d="m6 9 6 6 6-6" /></svg>
+            </button>
+            {pop === 'model' && (
+              <div className="npx-popover npx-model-pop">
+                <div className="npx-pop-head">
+                  <strong>{KIND_LABEL[kind]}模型渠道</strong>
+                  <button className="npx-pop-link" onClick={applyDefaultChannel}>恢复默认</button>
+                </div>
+                <input className="npx-model-search" value={modelQuery} placeholder="搜索供应商 / 模型…"
+                  onChange={e => setModelQuery(e.target.value)} />
+                <div className="npx-model-list">
+                  {modelGroups.map(({ p, models }) => (
+                    <div key={p.id} className="npx-model-group">
+                      <div className="npx-model-group-name">
+                        {p.name}
+                        <span className={'npx-key-dot' + (p.apiKey ? ' ok' : '')}
+                          title={p.apiKey ? '已配密钥' : '未配密钥'} />
+                      </div>
+                      {models.map(m => {
+                        const active = node.providerId === p.id && node.model === m.name
+                        const isDef = defaultKey === p.id + '|' + m.name
+                        return (
+                          <button key={p.id + m.name}
+                            className={'npx-model-row' + (active ? ' active' : '')}
+                            onClick={() => { patch({ providerId: p.id, model: m.name }); setPop('') }}>
+                            <span className="npx-model-name">{m.name}</span>
+                            {isDef && <em className="npx-default-tag">默认</em>}
+                            {active && <span className="npx-check">✓</span>}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  ))}
+                  {!modelGroups.length && <div className="npx-pop-empty">没有匹配的{KIND_LABEL[kind]}模型</div>}
+                </div>
+                <div className="npx-pop-note">当前走验证通道生成，不调用真实供应商</div>
+              </div>
+            )}
+          </span>
+
+          <span className="npx-pop-wrap">
+            <button className={'npx-params-capsule' + (pop === 'params' ? ' on' : '')}
+              onClick={() => setPop(pop === 'params' ? '' : 'params')}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M4 7h9M19 7h1M4 12h3M13 12h7M4 17h11M21 17h-1" /><circle cx="16" cy="7" r="2.2" /><circle cx="10" cy="12" r="2.2" /><circle cx="18" cy="17" r="2.2" /></svg>
+              {paramsLabel}
+            </button>
+            {pop === 'params' && (
+              <div className="npx-popover npx-params-pop">
+                <div className="npx-param-row">
+                  <span className="npx-param-label">质量</span>
+                  <div className="npx-seg">
+                    {['自动', '标准', '高清'].map(q => (
+                      <button key={q} className={quality === q ? 'active' : ''}
+                        onClick={() => setQuality(q)}>{q}</button>
+                    ))}
+                  </div>
+                </div>
+                {(node.type === 'image' || node.type === 'video') && (
+                  <div className="npx-param-row">
+                    <span className="npx-param-label">分辨率</span>
+                    <div className="npx-seg">
+                      {(node.type === 'image' ? ['1K', '2K', '4K'] : ['720p', '1080p', '4K']).map(r => (
+                        <button key={r} className={resolution === r ? 'active' : ''}
+                          onClick={() => setResolution(r)}>{r}</button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {(node.type === 'image' || node.type === 'video' || node.type === 'storyboard') && (
+                  <div className="npx-param-row">
+                    <span className="npx-param-label">画幅</span>
+                    <div className="npx-seg">
+                      {ASPECTS.map(a => (
+                        <button key={a} className={node.aspect === a ? 'active' : ''}
+                          onClick={() => patch({ aspect: a })}>{a}</button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {(node.type === 'video' || node.type === 'audio' || node.type === 'storyboard') && (
+                  <div className="npx-param-row">
+                    <span className="npx-param-label">时长</span>
+                    <input type="range" min="1" max="15" step="1" value={node.duration}
+                      onChange={e => patch({ duration: +e.target.value })} />
+                    <span className="npx-param-value">{node.duration}s</span>
+                  </div>
+                )}
+                {node.type === 'storyboard' && (
+                  <div className="npx-param-row">
+                    <span className="npx-param-label">景别</span>
+                    <div className="npx-seg">
+                      {SHOTS.map(s => (
+                        <button key={s} className={node.shot === s ? 'active' : ''}
+                          onClick={() => patch({ shot: s })}>{s}</button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <div className="npx-param-row">
+                  <span className="npx-param-label">数量</span>
+                  <div className="npx-seg">
+                    {[1, 2, 3, 4].map(q => (
+                      <button key={q} className={qty === q ? 'active' : ''}
+                        onClick={() => setQty(q)}>{q}</button>
+                    ))}
+                  </div>
+                  <span className="npx-param-hint">一次生成 {qty} 个 Take</span>
+                </div>
+              </div>
+            )}
+          </span>
+        </>}
+
+        <span className="npx-spacer" />
+        {nonGenerative && (
+          <span className="npx-gen-hint">
+            {node.type === 'sticky' ? '便签不参与生成，内容作导演备注' : '组节点不参与生成，仅作整理'}
+          </span>
+        )}
+        <button className={'npx-icon-btn' + (advanced ? ' on' : '')} title="高级属性"
+          onClick={() => setAdvanced(a => !a)}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M4 7h9M19 7h1M4 12h3M13 12h7M4 17h11M21 17h-1" /><circle cx="16" cy="7" r="2.2" /><circle cx="10" cy="12" r="2.2" /><circle cx="18" cy="17" r="2.2" /></svg>
+        </button>
+        {!nonGenerative && (
+          <button className={'npx-generate' + (generating ? ' busy' : '')}
+            title={generating ? '生成中…' : `生成 ${qty} 个 Take（⌘↵）`}
+            disabled={generating} onClick={() => onGenerate(qty)}>
+            {generating
+              ? <span className="npx-spinner" />
+              : <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 19V5M5 12l7-7 7 7" />
+                </svg>}
+          </button>
+        )}
+      </div>
+
+      {/* 信息 popover */}
+      {infoOpen && (
+        <div className="npx-info-pop">
+          <div className="npx-pop-head">
+            <strong>节点信息</strong>
+            <button className="npx-pop-link" onClick={() => setInfoOpen(false)}>关闭</button>
+          </div>
+          <dl className="npx-info-list">
+            <div><dt>标题</dt><dd>{node.title}</dd></div>
+            <div><dt>类型</dt><dd>{NODE_LABEL[node.type]}</dd></div>
+            <div><dt>状态</dt><dd>{STATUS_LABEL[node.status]}</dd></div>
+            <div><dt>渠道</dt><dd>{provider?.name ?? node.providerId} / {node.model}</dd></div>
+            <div><dt>参考</dt><dd>{upstream.length} 个上游 · {downstreamCount} 个下游</dd></div>
+            <div><dt>Take</dt><dd>{node.takes.length} 个{node.starTakeId ? '，已星选' : ''}</dd></div>
+            <div><dt>标注</dt><dd>{node.annotations.length} 条</dd></div>
+          </dl>
+        </div>
+      )}
 
       {/* advanced drawer */}
       {advanced && (
@@ -295,7 +416,7 @@ export default function NodePanel({
             </label>
 
             <div className="npx-field">
-              <span>画面标注（注入提示词）</span>
+              <span>局部编辑标注（注入提示词）</span>
               {node.annotations.map((a, i) => (
                 <div key={i} className="npx-adv-row">
                   <span className="npx-pin">📍</span>
@@ -305,7 +426,7 @@ export default function NodePanel({
                 </div>
               ))}
               <div className="npx-inline-form">
-                <input value={annotation} placeholder="添加标注，如：人物不看镜头"
+                <input ref={annotationRef} value={annotation} placeholder="添加标注，如：人物不看镜头"
                   onChange={e => setAnnotation(e.target.value)}
                   onKeyDown={e => {
                     if (e.key === 'Enter' && annotation.trim()) {
@@ -336,7 +457,7 @@ export default function NodePanel({
                     </button>
                   ))}
                 </div>
-              ) : <div className="npx-adv-empty">尚未生成，点圆形生成键产出 Take 后在此星选</div>}
+              ) : <div className="npx-adv-empty">尚未生成，点白色生成键产出 Take 后在此星选</div>}
             </div>
 
             <div className="npx-field npx-field-wide">

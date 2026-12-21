@@ -109,7 +109,7 @@ export function seedProject(name = '示例工程 · 雨夜来信', spec: Templat
   const aspect = spec.aspect ?? '16:9'
   const t = node({ type: 'text', title: '剧本梗概', x: 40, y: 300, order: 0, prompt: '雨夜，便利店店员收到一封来自十年前的信，决定去赴约。', content: '雨夜，便利店店员收到一封来自十年前的信，决定去赴约。' })
   const s = node({ type: 'storyboard', title: '分镜 1 · 开场', x: 460, y: 260, order: 1, duration: 4, aspect, shot: '景别未定', prompt: '雨夜街道，便利店暖光溢出，店员推门望向雨幕。' })
-  const img = node({ type: 'image', title: '关键帧', x: 880, y: 260, order: 2, aspect, prompt: '半写实 3D CG，透明伞，奶油针织开衫，电影感暖光。' })
+  const img = node({ type: 'image', title: '关键帧', x: 880, y: 260, order: 2, aspect, prompt: '电影感，雨夜便利店，暖黄灯光与冷蓝雨幕对比，写实。' })
   const v = node({ type: 'video', title: '镜头 1 视频', x: 1300, y: 260, order: 3, duration: 5, aspect, prompt: '女孩缓慢回头看向镜头，雨丝与街道倒影。' })
   const sticky = node({ type: 'sticky', title: '导演备注', x: 460, y: 640, order: 4, content: '全片冷蓝雨幕 + 暖黄灯光，镜头运动克制，人物不看镜头。' })
   const a = node({ type: 'audio', title: '旁白配音', x: 880, y: 640, order: 5, duration: 4, prompt: '那天雨下得很大，她却记得回头。' })
@@ -121,7 +121,7 @@ export function seedProject(name = '示例工程 · 雨夜来信', spec: Templat
   const nodes = [t, s, img, v, sticky, a]
   const edges: CEdge[] = [
     { id: uid(), from: t.id, to: s.id }, { id: uid(), from: s.id, to: img.id },
-    { id: uid(), from: img.id, to: v.id }, { id: uid(), from: sticky.id, to: s.id },
+    { id: uid(), from: img.id, to: v.id }, { id: uid(), from: sticky.id, to: s.id }, { id: uid(), from: sticky.id, to: img.id },
     { id: uid(), from: s.id, to: a.id }, { id: uid(), from: img.id, to: a.id },
   ]
   if (spec.subtitle) {

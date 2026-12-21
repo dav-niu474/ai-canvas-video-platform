@@ -10,6 +10,7 @@ export interface CanvasProps {
   selectedId: string
   onSelect: (id: string) => void
   onChange: (p: Project) => void
+  onNodeToolbar?: (action: 'local' | 'copy' | 'info' | 'delete', n: CNode) => void
 }
 
 const NODE_W = 300
@@ -17,8 +18,8 @@ const NODE_H: Record<NodeType, number> = {
   text: 178, storyboard: 248, image: 240, video: 240, audio: 198, sticky: 178, group: 178,
 }
 const TYPE_COLOR: Record<NodeType, string> = {
-  text: '#38bdf8', storyboard: '#f472b6', image: '#a78bfa', video: '#818cf8',
-  audio: '#34d399', sticky: '#fbbf24', group: '#94a3b8',
+  text: '#60a5fa', storyboard: '#f59e0b', image: '#34d399', video: '#a78bfa',
+  audio: '#2dd4bf', sticky: '#fbbf24', group: '#94a3b8',
 }
 const TYPE_ICON: Record<NodeType, string> = {
   text: 'M7 3h7l4 4v14H7z M14 3v4h4 M10 12h5M10 16h5',
@@ -53,7 +54,7 @@ const STATUS_LABEL: Record<CNode['status'], string> = {
   idle: '待生成', queued: '排队中', generating: '生成中', done: '已生成', failed: '生成失败',
 }
 
-export default function Canvas({ project, defaults, selectedId, onSelect, onChange }: CanvasProps) {
+export default function Canvas({ project, defaults, selectedId, onSelect, onChange, onNodeToolbar }: CanvasProps) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const [vp, setVp] = useState<Vp>({ x: 48, y: 36, k: 0.85 })
   const [multi, setMulti] = useState<Set<string>>(new Set())
@@ -175,7 +176,8 @@ export default function Canvas({ project, defaults, selectedId, onSelect, onChan
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input,textarea,select,[contenteditable]')) return
+      if ((e.target as HTMLElement).closest('input,textarea,select,[contenteditable],.npx-panel')) return
+      if (e.key === 'Escape' && document.querySelector('.npx-popover,.npx-info-pop')) return
       const mod = e.metaKey || e.ctrlKey
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo() }
       else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo() }
@@ -515,6 +517,34 @@ export default function Canvas({ project, defaults, selectedId, onSelect, onChan
         ))}
       </div>
 
+
+      {/* floating node toolbar (Muse parity): above selected node, centred slightly right */}
+      {selectedId && multi.size <= 1 && nodeById.get(selectedId) && (() => {
+        const n = nodeById.get(selectedId)!
+        const cx = vp.x + (n.x + NODE_W / 2) * vp.k + 22
+        const top = Math.max(10, vp.y + n.y * vp.k - 66)
+        const items = [
+          ['local', '局部编辑', 'M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z'],
+          ['copy', '复制提示词', 'M9 9h11v11H9z M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1'],
+          ['info', '信息', 'M12 16v-5M12 8h.01'],
+          ['delete', '删除', 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6'],
+        ] as const
+        return (
+          <div className="cvx-ui cvx-node-toolbar" style={{ left: cx, top }}
+            onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
+            {items.map(([action, label, d]) => (
+              <button key={action} className={'cvx-ntb-btn' + (action === 'delete' ? ' danger' : '')}
+                onClick={() => onNodeToolbar?.(action, n)}>
+                {action === 'info'
+                  ? <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d={d} /></svg>
+                  : <Icon d={d} size={19} />}
+                {label}
+              </button>
+            ))}
+          </div>
+        )
+      })()}
+
       {/* quick-add menu (double-click blank) */}
       {quick && (
         <div className="cvx-ui cvx-quick" style={{ left: quick.sx, top: quick.sy }}
@@ -638,8 +668,6 @@ function NodeCard({ n, selected, multiSelected, rel, hasDirectorNote, linkHover,
         onPointerDown={e => onPort(e, 'in')} />
       <span className={'cvx-port out' + (connectedOut ? ' connected' : '')} title="输出端点：拖出连线"
         onPointerDown={e => onPort(e, 'out')} />
-      {rel === 'upstream' && <span className="cvx-rel-tag up">上游</span>}
-      {rel === 'downstream' && <span className="cvx-rel-tag down">下游</span>}
 
       <div className="cvx-node-head">
         <span className="cvx-node-icon"><Icon d={TYPE_ICON[n.type]} size={18} /></span>

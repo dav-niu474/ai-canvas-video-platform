@@ -80,6 +80,7 @@ export default function App() {
   const [showTemplates, setShowTemplates] = useState(false)
   const [queue, setQueue] = useState<{ id: string; label: string; state: string }[]>([])
   const [toast, setToast] = useState('')
+  const [panelAction, setPanelAction] = useState<{ kind: 'local' | 'info'; nonce: number } | null>(null)
   const [saveOk, setSaveOk] = useState(true)
   const toastTimer = useRef<number | undefined>(undefined)
   const generatingRef = useRef(new Set<string>())
@@ -249,7 +250,23 @@ export default function App() {
       </div>}
       <main className="stage">
         {mode === 'canvas' && <>
-          <Canvas key={project.id} project={project} defaults={store.defaults} selectedId={selectedId} onSelect={setSelectedId} onChange={updateProject} />
+          <Canvas key={project.id} project={project} defaults={store.defaults} selectedId={selectedId} onSelect={setSelectedId} onChange={updateProject}
+            onNodeToolbar={(action, n) => {
+              if (action === 'delete') {
+                updateProject({ ...project, nodes: project.nodes.filter(x => x.id !== n.id), edges: project.edges.filter(e => e.from !== n.id && e.to !== n.id), clips: project.clips.filter(c => c.nodeId !== n.id) })
+                setSelectedId(''); say('已删除节点：' + n.title)
+              } else if (action === 'copy') {
+                const text = n.prompt || n.content || ''
+                const done = () => say(text ? '提示词已复制' : '该节点暂无提示词可复制')
+                if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(done, done)
+                else {
+                  const ta = document.createElement('textarea'); ta.value = text
+                  document.body.appendChild(ta); ta.select()
+                  try { document.execCommand('copy') } catch { /* fallback */ }
+                  ta.remove(); done()
+                }
+              } else setPanelAction({ kind: action, nonce: Date.now() })
+            }} />
           {selected && <NodePanel key={selected.id} node={selected} project={project} providers={store.providers} defaults={store.defaults}
             onChange={n => updateProject({ ...project, nodes: project.nodes.map(x => x.id === n.id ? n : x) })}
             onDelete={() => { updateProject({ ...project, nodes: project.nodes.filter(x => x.id !== selected.id), edges: project.edges.filter(e => e.from !== selected.id && e.to !== selected.id), clips: project.clips.filter(c => c.nodeId !== selected.id) }); setSelectedId('') }}
@@ -266,7 +283,8 @@ export default function App() {
               }
               updateProject({ ...project, nodes: [...project.nodes, copy] }); setSelectedId(copy.id)
             }}
-            onGenerate={qty => generateNode(selected.id, qty)} onClose={() => setSelectedId('')} />}
+            onGenerate={qty => generateNode(selected.id, qty)} onClose={() => setSelectedId('')}
+            onProjectChange={updateProject} actionSignal={panelAction} />}
         </>}
         {mode === 'storyboard' && <Storyboard project={project} defaults={store.defaults} onChange={updateProject} onSelectNode={id => { setSelectedId(id); setMode('canvas') }} />}
         {mode === 'timeline' && <Timeline project={project} onChange={updateProject} onSelectNode={id => { setSelectedId(id); setMode('canvas') }} />}
