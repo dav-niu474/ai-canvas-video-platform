@@ -216,7 +216,7 @@ export default function App() {
   const cmdItems = useMemo(() => {
     const needProject = (label: string) => () => say(`「${label}」需先打开或新建一个项目`)
     const items = [
-      { label: '回到主页', hint: '项目海报墙', run: () => setOpenId('') },
+      { label: '回到主页', hint: '创作首页', run: () => setOpenId('') },
       { label: '新建工程', hint: '空白画布', run: () => createProject() },
       { label: '供应商设置', hint: '渠道与四类默认', run: () => setShowProvider(true) },
       { label: '模板库', hint: '分类 / 搜索 / 应用 / 我的模板', run: () => setLibraryTab('templates') },
