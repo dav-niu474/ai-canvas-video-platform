@@ -17,7 +17,7 @@ const TRACKS: { id: Track; label: string; icon: string; add: string; toggle: str
 ]
 const TRANSITIONS = ['硬切', '叠化', '淡入淡出', '闪白', '推镜', '拉镜', '滑动']
 /* 四轨行高权重：视频最高、字幕最矮，轨道头与轨道行共用同一组权重对齐 */
-const ROW_WEIGHT: Record<Track, number> = { video: 1.7, voice: 1.15, music: 1.15, subtitle: 0.9 }
+const ROW_WEIGHT: Record<Track, number> = { video: 104, voice: 72, music: 64, subtitle: 64 }
 const round1 = (n: number) => Math.round(n * 10) / 10
 const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n))
 const tc = (s: number) => {

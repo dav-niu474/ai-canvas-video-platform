@@ -411,3 +411,22 @@
 .tlx-head{padding:13px 14px;gap:8px}
 .tlx-head-actions{margin-top:8px}
 .tlx-clip-trans{display:none}
+
+/* Compact four tracks: preview takes the remaining height, rows stay fixed. */
+.tlx-stage{flex:1 1 auto;min-height:240px}
+.tlx-body{flex:0 0 335px;min-height:335px}
+.tlx-head,.tlx-row{flex:none!important}
+.tlx-head:nth-child(2),.tlx-row:nth-child(1){height:104px;min-height:104px}
+.tlx-head:nth-child(3),.tlx-row:nth-child(2){height:72px;min-height:72px}
+.tlx-head:nth-child(4),.tlx-row:nth-child(3){height:64px;min-height:64px}
+.tlx-head:nth-child(5),.tlx-row:nth-child(4){height:64px;min-height:64px}
+.tlx-head{padding:10px 14px;gap:5px;justify-content:center}
+.tlx-head-actions{margin-top:5px}
+.tlx-root button.tlx-empty{top:50%;height:40px;transform:translateY(-50%)}
+.tlx-clip{top:7px;bottom:7px;padding:8px 12px}
+.tlx-clip-media{top:44px;bottom:8px}
+@media(max-height:760px){.tlx-stage{min-height:190px}.tlx-screen-copy{padding:22px 40px 20px}.tlx-screen-title{margin-top:28px}.tlx-screen-note{margin-top:20px}}
+.tlx-wave{height:16px;bottom:5px}
+.tlx-clip-sub{font-size:10.5px;margin-top:1px}
+.tlx-wave{height:13px;bottom:4px}
+.tlx-clip-title{line-height:1.15}
