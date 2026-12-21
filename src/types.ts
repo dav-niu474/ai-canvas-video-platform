@@ -9,6 +9,8 @@ export interface CNode {
   providerId: string; model: string; order: number; shot: string
   takes: Take[]; starTakeId: string; annotations: string[]; versions: string[]
   imageUrl?: string
+  quality?: string; resolution?: string; qty?: number; transparent?: boolean
+  reasoning?: string; voice?: string; speed?: string
   status: 'idle' | 'queued' | 'generating' | 'done' | 'failed'
 }
 export interface CEdge { id: string; from: string; to: string }

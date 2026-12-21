@@ -296,3 +296,26 @@
 .npx-pin{display:inline-grid;place-items:center;width:20px;height:20px;font-size:11px}
 .npx-params-pop{left:auto;right:-96px}
 .npx-model-pop{left:0}
+
+/* fix: popovers must not be clipped by panel */
+.npx-panel{overflow:visible;max-height:none}
+.npx-actions{flex-wrap:nowrap;min-width:0}
+.npx-pop-wrap{min-width:0}
+.npx-model-capsule,.npx-params-capsule{min-width:0;max-width:100%}
+.npx-params-capsule{overflow:hidden;text-overflow:ellipsis}
+.npx-params-pop{left:auto;right:0;width:min(480px,calc(100vw - 32px));max-height:calc(100dvh - 180px);overflow-y:auto}
+.npx-model-pop{left:0;width:min(360px,calc(100vw - 32px));max-height:calc(100dvh - 180px);overflow-y:auto}
+.npx-library-pop{left:0;width:min(430px,calc(100vw - 32px));max-height:calc(100dvh - 180px);overflow-y:auto}
+.npx-ref-pop{width:min(300px,calc(100vw - 32px));max-height:46dvh;overflow-y:auto}
+.npx-switch{flex:none;width:44px;height:24px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:#26262e;cursor:pointer;padding:2px;display:flex;justify-content:flex-start}
+.npx-switch span{width:18px;height:18px;border-radius:50%;background:#a1a1aa;transition:all .15s}
+.npx-switch.on{background:#2563eb;justify-content:flex-end}
+.npx-switch.on span{background:#fff}
+@media (max-width:640px){
+  .npx-actions{gap:6px}
+  .npx-model-capsule-name{max-width:72px}
+  .npx-params-capsule{font-size:12px;padding:0 10px}
+  .npx-params-pop{right:-52px}
+}
+.npx-param-label{width:56px;white-space:nowrap}
+.npx-info-pop{top:auto;bottom:calc(100% + 12px);right:0;width:min(320px,calc(100vw - 32px))}

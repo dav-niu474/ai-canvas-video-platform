@@ -330,3 +330,18 @@
 .tlx-bar{gap:6px;padding:7px 12px}
 .tlx-bar .tlx-zoom input{width:64px}
 .tlx-bar button{padding:5px 9px}
+
+/* Muse spec: no side columns, preview centred, export fully visible */
+.tlx-stage{flex:0 1 36dvh;max-height:36dvh;min-height:200px;align-items:center}
+.tlx-preview-row{width:100%;justify-content:center}
+.tlx-screen{flex:none;height:100%;aspect-ratio:16/9;max-width:min(960px,94%)}
+.tlx-bar{flex-wrap:wrap;overflow:visible}
+.tlx-bar button{height:36px}
+.tlx-bar .tlx-play{background:#f4f4f5;color:#0a0b0d}
+.tlx-headers{width:168px;flex:none}
+.tlx-body{min-height:0}
+.tlx-bar{flex-wrap:nowrap}
+.tlx-bar .tlx-msg{max-width:200px}
+.tlx-bar .tlx-zoom input{width:64px}
+.tlx-bar button{padding:5px 9px}
+@media (max-width:1100px){.tlx-bar{flex-wrap:wrap}.tlx-bar .tlx-msg{display:none}}

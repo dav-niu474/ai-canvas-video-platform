@@ -244,3 +244,4 @@
 .pm-list{width:240px}
 .pm-head h2{font-size:15px}
 .pm-defaults{grid-template-columns:repeat(4,1fr)}
+.pm-default-card select{font-size:12px;width:100%}

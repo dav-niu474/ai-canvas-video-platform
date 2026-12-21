@@ -62,9 +62,12 @@ export default function NodePanel({
   const [advanced, setAdvanced] = useState(false)
   const [infoOpen, setInfoOpen] = useState(false)
   const [expanded, setExpanded] = useState(false)
-  const [qty, setQty] = useState(1)
-  const [quality, setQuality] = useState('自动')
-  const [resolution, setResolution] = useState('2K')
+  const qty = node.qty ?? 1
+  const quality = node.quality ?? '自动'
+  const resolution = node.resolution ?? (node.type === 'video' ? '720p' : '2K')
+  const reasoning = node.reasoning ?? '自动'
+  const voice = node.voice ?? '默认音色'
+  const speed = node.speed ?? '1.0x'
   const [annotation, setAnnotation] = useState('')
   const [modelQuery, setModelQuery] = useState('')
   const rootRef = useRef<HTMLDivElement>(null)
@@ -138,10 +141,10 @@ export default function NodePanel({
   const paramsLabel = (() => {
     switch (node.type) {
       case 'image': return `${quality} · ${resolution} · ${node.aspect} · ${qty} 张`
-      case 'video': return `${resolution === '2K' ? '720p' : resolution} · ${node.aspect} · ${node.duration}秒`
-      case 'storyboard': return `${quality} · ${node.aspect} · ${node.duration}s · ${node.shot}`
-      case 'audio': return `默认音色 · MP3 · 1.0x`
-      case 'text': return `${quality} · 推理 · ${qty} 份`
+      case 'video': return `${resolution} · ${node.aspect} · ${node.duration}秒`
+      case 'storyboard': return `自动 · ${node.aspect} · ${node.duration}s · ${node.shot}`
+      case 'audio': return `${voice} · MP3 · ${speed}`
+      case 'text': return `${reasoning} · 推理 · ${qty} 份`
       default: return '参数'
     }
   })()
@@ -283,66 +286,77 @@ export default function NodePanel({
             </button>
             {pop === 'params' && (
               <div className="npx-popover npx-params-pop">
-                <div className="npx-param-row">
-                  <span className="npx-param-label">质量</span>
-                  <div className="npx-seg">
-                    {['自动', '标准', '高清'].map(q => (
-                      <button key={q} className={quality === q ? 'active' : ''}
-                        onClick={() => setQuality(q)}>{q}</button>
-                    ))}
-                  </div>
-                </div>
-                {(node.type === 'image' || node.type === 'video') && (
-                  <div className="npx-param-row">
-                    <span className="npx-param-label">分辨率</span>
-                    <div className="npx-seg">
-                      {(node.type === 'image' ? ['1K', '2K', '4K'] : ['720p', '1080p', '4K']).map(r => (
-                        <button key={r} className={resolution === r ? 'active' : ''}
-                          onClick={() => setResolution(r)}>{r}</button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {(node.type === 'image' || node.type === 'video' || node.type === 'storyboard') && (
-                  <div className="npx-param-row">
-                    <span className="npx-param-label">画幅</span>
-                    <div className="npx-seg">
-                      {ASPECTS.map(a => (
-                        <button key={a} className={node.aspect === a ? 'active' : ''}
-                          onClick={() => patch({ aspect: a })}>{a}</button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {(node.type === 'video' || node.type === 'audio' || node.type === 'storyboard') && (
-                  <div className="npx-param-row">
-                    <span className="npx-param-label">时长</span>
-                    <input type="range" min="1" max="15" step="1" value={node.duration}
-                      onChange={e => patch({ duration: +e.target.value })} />
-                    <span className="npx-param-value">{node.duration}s</span>
-                  </div>
-                )}
-                {node.type === 'storyboard' && (
-                  <div className="npx-param-row">
-                    <span className="npx-param-label">景别</span>
-                    <div className="npx-seg">
-                      {SHOTS.map(s => (
-                        <button key={s} className={node.shot === s ? 'active' : ''}
-                          onClick={() => patch({ shot: s })}>{s}</button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                <div className="npx-param-row">
-                  <span className="npx-param-label">数量</span>
-                  <div className="npx-seg">
-                    {[1, 2, 3, 4].map(q => (
-                      <button key={q} className={qty === q ? 'active' : ''}
-                        onClick={() => setQty(q)}>{q}</button>
-                    ))}
-                  </div>
-                  <span className="npx-param-hint">一次生成 {qty} 个 Take</span>
-                </div>
+                <div className="npx-pop-head"><strong>{NODE_LABEL[node.type]}参数</strong>
+                  <button className="npx-pop-link" onClick={() => setPop('')}>完成</button></div>
+                {node.type === 'text' && (<>
+                  <div className="npx-param-row"><span className="npx-param-label">推理</span>
+                    <div className="npx-seg">{['自动','低','中','高','极高'].map(q => (
+                      <button key={q} className={reasoning===q?'active':''} onClick={() => patch({reasoning:q})}>{q}</button>))}</div></div>
+                  <div className="npx-param-row"><span className="npx-param-label">份数</span>
+                    <div className="npx-seg">{[1,2,3,4].map(q => (
+                      <button key={q} className={qty===q?'active':''} onClick={() => patch({qty:q})}>{q}</button>))}</div>
+                    <span className="npx-param-hint">一次生成 {qty} 个 Take</span></div>
+                </>)}
+                {node.type === 'image' && (<>
+                  <div className="npx-param-row"><span className="npx-param-label">质量</span>
+                    <div className="npx-seg">{['自动','低','中','高','极高','最高'].map(q => (
+                      <button key={q} className={quality===q?'active':''} onClick={() => patch({quality:q})}>{q}</button>))}</div></div>
+                  <div className="npx-param-row"><span className="npx-param-label">分辨率</span>
+                    <div className="npx-seg">{['自动','1K','2K','4K'].map(r => (
+                      <button key={r} className={resolution===r?'active':''} onClick={() => patch({resolution:r})}>{r}</button>))}</div></div>
+                  <div className="npx-param-row"><span className="npx-param-label">画幅</span>
+                    <div className="npx-seg">{ASPECTS.map(a => (
+                      <button key={a} className={node.aspect===a?'active':''} onClick={() => patch({aspect:a})}>{a}</button>))}</div></div>
+                  <div className="npx-param-row"><span className="npx-param-label">数量</span>
+                    <div className="npx-seg">{[1,2,3,4,6,8].map(q => (
+                      <button key={q} className={qty===q?'active':''} onClick={() => patch({qty:q})}>{q}</button>))}</div>
+                    <span className="npx-param-hint">一次生成 {qty} 个 Take</span></div>
+                  <div className="npx-param-row"><span className="npx-param-label">透明背景</span>
+                    <button className={'npx-switch'+(node.transparent?' on':'')} role="switch" aria-checked={!!node.transparent}
+                      onClick={() => patch({transparent:!node.transparent})}><span/></button>
+                    <span className="npx-param-hint">{node.transparent?'已开启，生成带透明通道':'关闭'}</span></div>
+                </>)}
+                {node.type === 'storyboard' && (<>
+                  <div className="npx-param-row"><span className="npx-param-label">景别</span>
+                    <div className="npx-seg">{SHOTS.map(sh => (
+                      <button key={sh} className={node.shot===sh?'active':''} onClick={() => patch({shot:sh})}>{sh}</button>))}</div></div>
+                  <div className="npx-param-row"><span className="npx-param-label">画幅</span>
+                    <div className="npx-seg">{ASPECTS.map(a => (
+                      <button key={a} className={node.aspect===a?'active':''} onClick={() => patch({aspect:a})}>{a}</button>))}</div></div>
+                  <div className="npx-param-row"><span className="npx-param-label">时长</span>
+                    <div className="npx-seg">{[3,4,5,8,10,15].map(d => (
+                      <button key={d} className={node.duration===d?'active':''} onClick={() => patch({duration:d})}>{d}s</button>))}</div></div>
+                </>)}
+                {node.type === 'video' && (<>
+                  <div className="npx-param-row"><span className="npx-param-label">分辨率</span>
+                    <div className="npx-seg">{['480p','720p','1080p','4K'].map(r => (
+                      <button key={r} className={resolution===r?'active':''} onClick={() => patch({resolution:r})}>{r}</button>))}</div></div>
+                  <div className="npx-param-row"><span className="npx-param-label">画幅</span>
+                    <div className="npx-seg">{ASPECTS.map(a => (
+                      <button key={a} className={node.aspect===a?'active':''} onClick={() => patch({aspect:a})}>{a}</button>))}</div></div>
+                  <div className="npx-param-row"><span className="npx-param-label">时长</span>
+                    <div className="npx-seg">{[3,5,8,10,15].map(d => (
+                      <button key={d} className={node.duration===d?'active':''} onClick={() => patch({duration:d})}>{d}秒</button>))}</div>
+                    <span className="npx-param-hint">一次生成 {qty} 个 Take</span></div>
+                  <div className="npx-param-row"><span className="npx-param-label">数量</span>
+                    <div className="npx-seg">{[1,2,3,4].map(q => (
+                      <button key={q} className={qty===q?'active':''} onClick={() => patch({qty:q})}>{q}</button>))}</div></div>
+                </>)}
+                {node.type === 'audio' && (<>
+                  <div className="npx-param-row"><span className="npx-param-label">音色</span>
+                    <div className="npx-seg">{['默认音色','女声','男声','旁白','童声'].map(v => (
+                      <button key={v} className={voice===v?'active':''} onClick={() => patch({voice:v})}>{v}</button>))}</div></div>
+                  <div className="npx-param-row"><span className="npx-param-label">语速</span>
+                    <div className="npx-seg">{['0.8x','1.0x','1.2x','1.5x'].map(v => (
+                      <button key={v} className={speed===v?'active':''} onClick={() => patch({speed:v})}>{v}</button>))}</div></div>
+                  <div className="npx-param-row"><span className="npx-param-label">时长</span>
+                    <div className="npx-seg">{[5,10,15,30,60].map(d => (
+                      <button key={d} className={node.duration===d?'active':''} onClick={() => patch({duration:d})}>{d}秒</button>))}</div></div>
+                  <div className="npx-param-row"><span className="npx-param-label">数量</span>
+                    <div className="npx-seg">{[1,2,3,4].map(q => (
+                      <button key={q} className={qty===q?'active':''} onClick={() => patch({qty:q})}>{q}</button>))}</div>
+                    <span className="npx-param-hint">一次生成 {qty} 个 Take · MP3</span></div>
+                </>)}
               </div>
             )}
           </span>

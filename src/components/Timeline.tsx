@@ -313,9 +313,9 @@ export default function Timeline({ project, onChange, onSelectNode }: Props) {
     setZoom(clamp(Math.floor(w / total), 14, 360))
   }
   /* 默认适配内容宽度；用户手动缩放后不再自动覆盖，窗口尺寸变化时未手动缩放则重新适配 */
-  /* Muse spec: default 42px/s, no auto-fit */
   useEffect(() => {
-    const onResize = () => {}
+    if (!userZoomRef.current) fitZoom()
+    const onResize = () => { if (!userZoomRef.current) fitZoom() }
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [total]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -340,34 +340,6 @@ export default function Timeline({ project, onChange, onSelectNode }: Props) {
       {/* ===== 预览播放器：约 1/3 高，16:9 画面居中，左右信息栏利用空间 ===== */}
       <div className="tlx-stage" ref={stageRef}>
         <div className="tlx-preview-row">
-          <aside className="tlx-side">
-            <div className="tlx-side-head">镜头列表<span className="tlx-mono">{videoClips.length} 镜 · {contentEnd.toFixed(1)}s</span></div>
-            <div className="tlx-shotlist">
-              {videoClips.length ? videoClips.map((c, i) => (
-                <button key={c.id}
-                  className={'tlx-shot' + (curVideo?.id === c.id ? ' active' : '')}
-                  onClick={() => { setPlayhead(round1(c.start)); setSel(c.id) }}
-                  title={`${c.title} · ${tc(c.start)} 起`}>
-                  <span className="tlx-shot-idx tlx-mono">{String(i + 1).padStart(2, '0')}</span>
-                  <span className="tlx-shot-thumb" style={{ background: `linear-gradient(135deg, hsl(${c.hue} 45% 34%), hsl(${(c.hue + 55) % 360} 48% 16%))` }} />
-                  <span className="tlx-shot-meta">
-                    <span className="tlx-shot-title">{c.title}</span>
-                    <span className="tlx-shot-sub tlx-mono">{tc(c.start)} · {c.duration.toFixed(1)}s{c.transition !== '硬切' ? ` · ${c.transition}` : ''}</span>
-                  </span>
-                </button>
-              )) : <div className="tlx-side-empty">暂无镜头<br />在视频轨点「＋ 镜头」添加</div>}
-            </div>
-            <div className="tlx-side-foot">
-              {TRACKS.map(t => {
-                const n = clips.filter(c => c.track === t.id).length
-                return (
-                  <span key={t.id} className="tlx-track-stat">
-                    {t.icon} {t.label.replace('轨', '')} <b className="tlx-mono">{n}</b>
-                  </span>
-                )
-              })}
-            </div>
-          </aside>
 
           <div className="tlx-screen" style={{
           background: curVideo
@@ -410,43 +382,6 @@ export default function Timeline({ project, onChange, onSelectNode }: Props) {
           {curSub?.text && <div className="tlx-subtitle">{curSub.text}</div>}
           <div className="tlx-screen-tc tlx-mono">{tc(playhead)}</div>
           </div>
-
-          <aside className="tlx-side">
-            <div className="tlx-side-head">{selected ? '选中片段' : '当前片段'}
-              <span className="tlx-mono">{focusClip ? TRACKS.find(t => t.id === focusClip.track)?.label : '—'}</span>
-            </div>
-            {focusClip ? (
-              <div className="tlx-side-body">
-                <div className="tlx-side-title">{focusClip.track === 'subtitle' ? (focusClip.text || focusClip.title) : focusClip.title}</div>
-                <dl className="tlx-kv">
-                  <div><dt>开始</dt><dd className="tlx-mono">{tc(focusClip.start)}</dd></div>
-                  <div><dt>时长</dt><dd className="tlx-mono">{focusClip.duration.toFixed(1)}s</dd></div>
-                  <div><dt>结束</dt><dd className="tlx-mono">{tc(focusClip.start + focusClip.duration)}</dd></div>
-                  {focusClip.track === 'video' && <div><dt>转场</dt><dd>{focusClip.transition}</dd></div>}
-                  {(focusClip.track === 'voice' || focusClip.track === 'music') &&
-                    <div><dt>音量</dt><dd className="tlx-mono">{focusClip.volume}% · 淡 {focusClip.fadeIn}/{focusClip.fadeOut}</dd></div>}
-                </dl>
-                {focusClip.nodeId && (
-                  <button className="tlx-side-btn" onClick={() => onSelectNode(focusClip.nodeId)}>定位画布节点 →</button>
-                )}
-                <div className="tlx-side-note">点选轨道片段可在下方编辑条改时长 / 音量 / 转场 / 字幕</div>
-                <div className="tlx-side-foot tlx-side-foot-col">
-                  <span>导出 WebM 为占位画面（无声）· 轨道 JSON 非官方结构 · 真 MP4 需服务端转码</span>
-                </div>
-              </div>
-            ) : (
-              <div className="tlx-side-body">
-                <dl className="tlx-kv">
-                  <div><dt>总时长</dt><dd className="tlx-mono">{contentEnd.toFixed(1)}s</dd></div>
-                  <div><dt>片段</dt><dd className="tlx-mono">{clips.length} 个 · 四轨</dd></div>
-                  {TRACKS.map(t => (
-                    <div key={t.id}><dt>{t.label}</dt><dd className="tlx-mono">{clips.filter(c => c.track === t.id).length} 个</dd></div>
-                  ))}
-                </dl>
-                <div className="tlx-side-note">拖拽移动（可跨轨），拖边缘裁剪，标尺拖动播放头</div>
-              </div>
-            )}
-          </aside>
         </div>
       </div>
 
