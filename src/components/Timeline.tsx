@@ -16,6 +16,8 @@ const TRACKS: { id: Track; label: string; icon: string; add: string; toggle: str
   { id: 'subtitle', label: '字幕轨', icon: '▤', add: '＋ 字幕', toggle: '显示' },
 ]
 const TRANSITIONS = ['硬切', '叠化', '淡入淡出', '闪白', '推镜', '拉镜', '滑动']
+/* 四轨行高权重：视频最高、字幕最矮，轨道头与轨道行共用同一组权重对齐 */
+const ROW_WEIGHT: Record<Track, number> = { video: 1.35, voice: 1, music: 0.85, subtitle: 0.8 }
 const round1 = (n: number) => Math.round(n * 10) / 10
 const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n))
 const tc = (s: number) => {
@@ -31,7 +33,8 @@ const waveBars = (seed: string, n: number) => {
 export default function Timeline({ project, onChange, onSelectNode }: Props) {
   const clips = project.clips
   const contentEnd = Math.max(0, ...clips.map(c => c.start + c.duration))
-  const total = Math.max(12, Math.ceil(contentEnd) + 3)
+  /* 标尺贴合内容：总时长 + 约 15% 余量，片段约占 85% 宽度，右侧不留大片空白 */
+  const total = Math.max(6, contentEnd + Math.max(1, contentEnd * 0.15))
 
   const [sel, setSel] = useState('')
   const [playhead, setPlayhead] = useState(0)
@@ -96,8 +99,19 @@ export default function Timeline({ project, onChange, onSelectNode }: Props) {
   const dragClip = (e: React.PointerEvent, clip: Clip, mode: 'move' | 'left' | 'right') => {
     e.preventDefault(); e.stopPropagation(); setSel(clip.id)
     const sx = e.clientX, orig = { ...clip }
-    const rowH = (tracksRef.current?.clientHeight ?? 240) / TRACKS.length
-    const startTrackIdx = TRACKS.findIndex(t => t.id === clip.track)
+    /* 行高按权重不等分：按指针 Y 在轨道区中的位置换算目标轨 */
+    const trackAtY = (clientY: number): Track => {
+      const rect = tracksRef.current?.getBoundingClientRect()
+      if (!rect) return clip.track
+      const sum = TRACKS.reduce((a, t) => a + ROW_WEIGHT[t.id], 0)
+      let acc = rect.top
+      for (const t of TRACKS) {
+        const h = rect.height * ROW_WEIGHT[t.id] / sum
+        if (clientY < acc + h) return t.id
+        acc += h
+      }
+      return TRACKS[TRACKS.length - 1].id
+    }
     const move = (ev: PointerEvent) => {
       const d = (ev.clientX - sx) / zoom
       if (mode === 'move') {
@@ -105,9 +119,7 @@ export default function Timeline({ project, onChange, onSelectNode }: Props) {
         const endSnap = snapTime(orig.start + d + orig.duration, clip.id)
         const finalStart = Math.abs(endSnap - (orig.start + d + orig.duration)) < Math.abs(start - (orig.start + d))
           ? Math.max(0, round1(endSnap - orig.duration)) : start
-        const dy = Math.round((ev.clientY - e.clientY) / rowH)
-        const track = TRACKS[clamp(startTrackIdx + dy, 0, TRACKS.length - 1)].id
-        patch(clip.id, { start: finalStart, track })
+        patch(clip.id, { start: finalStart, track: trackAtY(ev.clientY) })
       } else if (mode === 'left') {
         const start = clamp(snapTime(orig.start + d, clip.id), 0, orig.start + orig.duration - 0.3)
         patch(clip.id, { start, duration: round1(orig.duration - (start - orig.start)) })
@@ -295,16 +307,27 @@ export default function Timeline({ project, onChange, onSelectNode }: Props) {
     setMsg(`WebM 已导出：${W}×${H} · 30fps · ${contentEnd.toFixed(1)}s · ${(blob.size / 1024).toFixed(0)} KB（占位画面、无声，未包含配音/音乐轨；浏览器端实时合成，MP4 需服务端转码）`)
   }
 
+  const userZoomRef = useRef(false)
   const fitZoom = () => {
     const w = scrollRef.current?.clientWidth ?? 900
-    setZoom(clamp(Math.floor(w / total), 18, 160))
+    setZoom(clamp(Math.floor(w / total), 14, 360))
   }
-  useEffect(() => { fitZoom() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  /* 默认适配内容宽度；用户手动缩放后不再自动覆盖，窗口尺寸变化时未手动缩放则重新适配 */
+  useEffect(() => { if (!userZoomRef.current) fitZoom() }, [total]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const onResize = () => { if (!userZoomRef.current) fitZoom() }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [total]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const ticks = useMemo(() => {
-    const step = zoom >= 90 ? 1 : zoom >= 44 ? 2 : 5
+    const step = zoom >= 64 ? 1 : zoom >= 34 ? 2 : 5
     return Array.from({ length: Math.floor(total / step) + 1 }, (_, i) => i * step)
   }, [total, zoom])
+
+  const videoClips = clips.filter(c => c.track === 'video').sort((a, b) => a.start - b.start)
+  const nextVideo = videoClips.find(c => c.start > playhead)
+  const focusClip = selected ?? curVideo
 
   return (
     <section className="tlx-root" tabIndex={0}
@@ -314,21 +337,68 @@ export default function Timeline({ project, onChange, onSelectNode }: Props) {
         if ((e.key === 'Delete' || e.key === 'Backspace') && selected) remove()
         if (e.key.toLowerCase() === 's' && selected) split()
       }}>
-      {/* ===== 预览播放器 ===== */}
+      {/* ===== 预览播放器：约 1/3 高，16:9 画面居中，左右信息栏利用空间 ===== */}
       <div className="tlx-stage" ref={stageRef}>
-        <div className="tlx-screen" style={{
+        <div className="tlx-preview-row">
+          <aside className="tlx-side">
+            <div className="tlx-side-head">镜头列表<span className="tlx-mono">{videoClips.length} 镜 · {contentEnd.toFixed(1)}s</span></div>
+            <div className="tlx-shotlist">
+              {videoClips.length ? videoClips.map((c, i) => (
+                <button key={c.id}
+                  className={'tlx-shot' + (curVideo?.id === c.id ? ' active' : '')}
+                  onClick={() => { setPlayhead(round1(c.start)); setSel(c.id) }}
+                  title={`${c.title} · ${tc(c.start)} 起`}>
+                  <span className="tlx-shot-idx tlx-mono">{String(i + 1).padStart(2, '0')}</span>
+                  <span className="tlx-shot-thumb" style={{ background: `linear-gradient(135deg, hsl(${c.hue} 45% 34%), hsl(${(c.hue + 55) % 360} 48% 16%))` }} />
+                  <span className="tlx-shot-meta">
+                    <span className="tlx-shot-title">{c.title}</span>
+                    <span className="tlx-shot-sub tlx-mono">{tc(c.start)} · {c.duration.toFixed(1)}s{c.transition !== '硬切' ? ` · ${c.transition}` : ''}</span>
+                  </span>
+                </button>
+              )) : <div className="tlx-side-empty">暂无镜头<br />在视频轨点「＋ 镜头」添加</div>}
+            </div>
+            <div className="tlx-side-foot">
+              {TRACKS.map(t => {
+                const n = clips.filter(c => c.track === t.id).length
+                return (
+                  <span key={t.id} className="tlx-track-stat">
+                    {t.icon} {t.label.replace('轨', '')} <b className="tlx-mono">{n}</b>
+                  </span>
+                )
+              })}
+            </div>
+          </aside>
+
+          <div className="tlx-screen" style={{
           background: curVideo
             ? `radial-gradient(120% 150% at ${30 + progress * 40}% 10%, hsl(${curVideo.hue} 52% 38%) 0%, hsl(${(curVideo.hue + 50) % 360} 48% 17%) 58%, hsl(${(curVideo.hue + 85) % 360} 45% 9%) 100%)`
             : 'linear-gradient(160deg,#1d1d22,#101013)',
         }}>
           <div className="tlx-safe" aria-hidden />
           <div className="tlx-screen-center">
-            <div className="tlx-screen-title">{curVideo ? curVideo.title : '无画面'}</div>
-            <div className="tlx-screen-note">
-              {curNode?.prompt || (curVideo ? '占位预览 · 接入真实生成后显示成片' : '把播放头移到视频片段上预览')}
-            </div>
-            {curVideo && curVideo.transition !== '硬切' && (
-              <span className="tlx-trans-badge">转场 · {curVideo.transition}</span>
+            {curVideo ? (
+              <>
+                <div className="tlx-screen-title">{curVideo.title}</div>
+                <div className="tlx-screen-note">
+                  {curNode?.prompt || '占位预览 · 接入真实生成后显示成片'}
+                </div>
+                {curVideo.transition !== '硬切' && (
+                  <span className="tlx-trans-badge">转场 · {curVideo.transition}</span>
+                )}
+              </>
+            ) : (
+              <>
+                <div className="tlx-screen-empty-icon" aria-hidden>▦</div>
+                <div className="tlx-screen-empty-title">播放头不在视频片段上</div>
+                <div className="tlx-screen-note">
+                  {nextVideo ? `下一镜「${nextVideo.title}」在 ${tc(nextVideo.start)}` : '视频轨暂无可预览的镜头'}
+                </div>
+                {nextVideo && (
+                  <button className="tlx-screen-jump" onClick={() => setPlayhead(round1(nextVideo.start))}>
+                    跳到下一镜 ⏭
+                  </button>
+                )}
+              </>
             )}
           </div>
           {(curVoice || curMusic) && (
@@ -339,48 +409,83 @@ export default function Timeline({ project, onChange, onSelectNode }: Props) {
           )}
           {curSub?.text && <div className="tlx-subtitle">{curSub.text}</div>}
           <div className="tlx-screen-tc tlx-mono">{tc(playhead)}</div>
-        </div>
+          </div>
 
-        <div className="tlx-transport">
-          <button title="回到开头" onClick={() => setPlayhead(0)}>⏮</button>
-          <button className="tlx-play" title="播放 / 暂停（空格）"
-            onClick={() => { if (!playing && playhead >= contentEnd - 0.05) setPlayhead(0); setPlaying(p => !p) }}>
-            {playing ? '❚❚ 暂停' : '▶ 播放'}
-          </button>
-          <button title="跳到结尾" onClick={() => setPlayhead(round1(contentEnd))}>⏭</button>
-          <span className="tlx-tc tlx-mono">{tc(playhead)} <em>/ {tc(contentEnd)}</em></span>
-          <button className={loop ? 'on' : ''} title="循环播放" onClick={() => setLoop(v => !v)}>⟳ 循环</button>
-          <span className="tlx-spacer" />
-          <span className="tlx-summary tlx-mono">{contentEnd.toFixed(1)}s · {clips.length} 片段 · 四轨</span>
-          <button title="预览全屏" onClick={() => stageRef.current?.requestFullscreen?.().catch(() => setMsg('全屏被浏览器拒绝'))}>⛶ 全屏</button>
+          <aside className="tlx-side">
+            <div className="tlx-side-head">{selected ? '选中片段' : '当前片段'}
+              <span className="tlx-mono">{focusClip ? TRACKS.find(t => t.id === focusClip.track)?.label : '—'}</span>
+            </div>
+            {focusClip ? (
+              <div className="tlx-side-body">
+                <div className="tlx-side-title">{focusClip.track === 'subtitle' ? (focusClip.text || focusClip.title) : focusClip.title}</div>
+                <dl className="tlx-kv">
+                  <div><dt>开始</dt><dd className="tlx-mono">{tc(focusClip.start)}</dd></div>
+                  <div><dt>时长</dt><dd className="tlx-mono">{focusClip.duration.toFixed(1)}s</dd></div>
+                  <div><dt>结束</dt><dd className="tlx-mono">{tc(focusClip.start + focusClip.duration)}</dd></div>
+                  {focusClip.track === 'video' && <div><dt>转场</dt><dd>{focusClip.transition}</dd></div>}
+                  {(focusClip.track === 'voice' || focusClip.track === 'music') &&
+                    <div><dt>音量</dt><dd className="tlx-mono">{focusClip.volume}% · 淡 {focusClip.fadeIn}/{focusClip.fadeOut}</dd></div>}
+                </dl>
+                {focusClip.nodeId && (
+                  <button className="tlx-side-btn" onClick={() => onSelectNode(focusClip.nodeId)}>定位画布节点 →</button>
+                )}
+                <div className="tlx-side-note">点选轨道片段可在下方编辑条改时长 / 音量 / 转场 / 字幕</div>
+                <div className="tlx-side-foot tlx-side-foot-col">
+                  <span>导出 WebM 为占位画面（无声）· 轨道 JSON 非官方结构 · 真 MP4 需服务端转码</span>
+                </div>
+              </div>
+            ) : (
+              <div className="tlx-side-body">
+                <dl className="tlx-kv">
+                  <div><dt>总时长</dt><dd className="tlx-mono">{contentEnd.toFixed(1)}s</dd></div>
+                  <div><dt>片段</dt><dd className="tlx-mono">{clips.length} 个 · 四轨</dd></div>
+                  {TRACKS.map(t => (
+                    <div key={t.id}><dt>{t.label}</dt><dd className="tlx-mono">{clips.filter(c => c.track === t.id).length} 个</dd></div>
+                  ))}
+                </dl>
+                <div className="tlx-side-note">拖拽移动（可跨轨），拖边缘裁剪，标尺拖动播放头</div>
+              </div>
+            )}
+          </aside>
         </div>
       </div>
 
-      {/* ===== 工具栏 ===== */}
-      <div className="tlx-toolbar">
+      {/* ===== 播放 + 编辑合并紧凑一行，导出完整可见 ===== */}
+      <div className="tlx-bar">
+        <button title="回到开头" onClick={() => setPlayhead(0)}>⏮</button>
+        <button className="tlx-play" title="播放 / 暂停（空格）"
+          onClick={() => { if (!playing && playhead >= contentEnd - 0.05) setPlayhead(0); setPlaying(p => !p) }}>
+          {playing ? '❚❚ 暂停' : '▶ 播放'}
+        </button>
+        <button title="跳到结尾" onClick={() => setPlayhead(round1(contentEnd))}>⏭</button>
+        <span className="tlx-tc tlx-mono">{tc(playhead)} <em>/ {tc(contentEnd)}</em></span>
+        <button className={loop ? 'on' : ''} title="循环播放" onClick={() => setLoop(v => !v)}>⟳ 循环</button>
+        <button title="预览全屏" onClick={() => stageRef.current?.requestFullscreen?.().catch(() => setMsg('全屏被浏览器拒绝'))}>⛶ 全屏</button>
+        <span className="tlx-sep" />
         <button disabled={!selected} onClick={split} title="在播放头处分割选中片段（S）">✂ 分割</button>
         <button disabled={!selected} onClick={duplicate}>⧉ 复制</button>
         <button disabled={!selected} className="danger" onClick={remove} title="删除选中片段（Delete）">删除</button>
-        <span className="tlx-sep" />
         <button onClick={subtitlesFromLines}>台词生成字幕</button>
         <button className={snap ? 'on' : ''} onClick={() => setSnap(v => !v)} title="拖拽时吸附片段边缘与播放头">🧲 吸附</button>
         <span className="tlx-sep" />
         <label className="tlx-zoom">缩放
-          <input type="range" min={18} max={160} value={zoom} onChange={e => setZoom(+e.target.value)} />
+          <input type="range" min={14} max={360} value={zoom}
+            onChange={e => { userZoomRef.current = true; setZoom(+e.target.value) }} />
         </label>
-        <button onClick={fitZoom}>适应宽度</button>
+        <button onClick={() => { userZoomRef.current = false; fitZoom() }} title="缩放适配内容宽度">适应宽度</button>
         <span className="tlx-spacer" />
-        {msg && <span className="tlx-msg">{msg}</span>}
-        <button onClick={exportDraft} title="下载自定义轨道 JSON：借用剪映草稿字段命名，非官方结构，剪映可能无法直接导入">导出轨道 JSON（非官方结构）</button>
-        <button className="primary" disabled={exporting >= 0} onClick={exportWebm}
-          title="占位画面、无声（不含配音/音乐轨）；canvas captureStream + MediaRecorder 浏览器端实时合成">
-          {exporting >= 0 ? `合成 WebM ${exporting}%…` : '导出 WebM 占位画面（无声）· 1280×720'}
+        {msg && <span className="tlx-msg" title={msg}>{msg}</span>}
+        <button className="tlx-export" onClick={exportDraft} title="下载自定义轨道 JSON：借用剪映草稿字段命名，非官方结构，剪映可能无法直接导入">导出 JSON（非官方）</button>
+        <button className="primary tlx-export" disabled={exporting >= 0} onClick={exportWebm}
+          title="导出 WebM 占位画面（无声，不含配音/音乐轨）· 1280×720；canvas captureStream + MediaRecorder 浏览器端实时合成">
+          {exporting >= 0 ? `合成 WebM ${exporting}%…` : '导出 WebM（无声占位）'}
         </button>
       </div>
 
-      {/* ===== 选中片段编辑条 ===== */}
+      {/* ===== 选中片段编辑条（仅选中时出现） ===== */}
+      {selected && (
       <div className="tlx-editor">
-        {selected ? (
+        {(
           <>
             <span className="tlx-ed-track">{TRACKS.find(t => t.id === selected.track)?.label}</span>
             <input className="tlx-ed-title" value={selected.title} aria-label="片段标题"
@@ -414,10 +519,9 @@ export default function Timeline({ project, onChange, onSelectNode }: Props) {
             )}
             {selected.nodeId && <button onClick={() => onSelectNode(selected.nodeId)}>定位画布节点</button>}
           </>
-        ) : (
-          <span className="tlx-ed-hint">点选片段编辑时长 / 音量 / 淡入淡出 / 转场 / 字幕；拖拽移动（可跨轨），拖边缘裁剪，标尺拖动播放头</span>
         )}
       </div>
+      )}
 
       {/* ===== 四轨 ===== */}
       <div className="tlx-body">
@@ -427,7 +531,7 @@ export default function Timeline({ project, onChange, onSelectNode }: Props) {
             const count = clips.filter(c => c.track === t.id).length
             const isOff = !!off[t.id]
             return (
-              <div key={t.id} className={'tlx-head' + (isOff ? ' off' : '')}>
+              <div key={t.id} className={'tlx-head' + (isOff ? ' off' : '')} style={{ flexGrow: ROW_WEIGHT[t.id] }}>
                 <div className="tlx-head-row">
                   <span className="tlx-head-label">{t.icon} {t.label}</span>
                   <span className="tlx-count tlx-mono">{count}</span>
@@ -456,6 +560,7 @@ export default function Timeline({ project, onChange, onSelectNode }: Props) {
             <div className="tlx-tracks" ref={tracksRef}>
               {TRACKS.map(t => (
                 <div key={t.id} className={'tlx-row' + (off[t.id] ? ' off' : '')}
+                  style={{ flexGrow: ROW_WEIGHT[t.id], backgroundSize: `${zoom}px 100%` }}
                   onPointerDown={e => { if (e.target === e.currentTarget) setSel('') }}>
                   {clips.filter(c => c.track === t.id).map(c => {
                     const isSel = c.id === sel
@@ -482,6 +587,7 @@ export default function Timeline({ project, onChange, onSelectNode }: Props) {
                           {c.duration.toFixed(1)}s{isAudio ? ` · ${c.volume}%` : ''}
                           {isAudio && (c.fadeIn > 0 || c.fadeOut > 0) ? ` · 淡 ${c.fadeIn}/${c.fadeOut}` : ''}
                         </div>
+                        {c.track === 'video' && <div className="tlx-filmstrip" aria-hidden />}
                         {isAudio && (
                           <div className="tlx-wave" aria-hidden>
                             {waveBars(c.id, Math.max(10, Math.floor(c.duration * zoom / 5))).map((h, i) => (
@@ -496,7 +602,10 @@ export default function Timeline({ project, onChange, onSelectNode }: Props) {
                     )
                   })}
                   {!clips.some(c => c.track === t.id) && (
-                    <div className="tlx-empty">暂无{t.label.replace('轨', '')} · 点左侧「{t.add}」</div>
+                    <button className="tlx-empty" onClick={() => addClip(t.id)}
+                      title={`添加${t.label.replace('轨', '')}片段`}>
+                      <span className="tlx-empty-plus">＋</span> 暂无{t.label.replace('轨', '')} · 点击添加
+                    </button>
                   )}
                 </div>
               ))}

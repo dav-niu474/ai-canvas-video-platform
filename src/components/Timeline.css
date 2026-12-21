@@ -227,3 +227,95 @@
 .tlx-playhead{background:linear-gradient(180deg,#ff8fbe,#f06ba8);box-shadow:0 0 12px rgba(240,107,168,.55)}
 .tlx-scroll::-webkit-scrollbar{height:11px}
 .tlx-scroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border:3px solid transparent;background-clip:content-box;border-radius:99px}
+
+/* ===== 布局比例调整（2026-12-21 截图反馈） ===== */
+/* 预览区约占 33% 高，不再过高过空 */
+.tlx-stage{flex:0 0 33%;min-height:248px;padding:12px 16px 10px;gap:0}
+.tlx-stage:fullscreen{flex:1}
+.tlx-stage:fullscreen .tlx-side{display:none}
+.tlx-preview-row{flex:1;min-height:0;display:flex;gap:14px;align-items:stretch;justify-content:center}
+/* 画面 16:9 居中，按高度定宽，不拉满全宽 */
+.tlx-screen{flex:none;height:100%;aspect-ratio:16/9;max-width:62%}
+.tlx-stage:fullscreen .tlx-screen{max-width:96%}
+/* 左右信息栏利用剩余空间 */
+.tlx-side{flex:1 1 0;min-width:210px;max-width:430px;display:flex;flex-direction:column;min-height:0;
+  background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:12px 14px}
+.tlx-side-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+  font-size:12px;font-weight:650;letter-spacing:.12em;color:#c9c9d4;margin-bottom:10px}
+.tlx-side-head .tlx-mono{color:#7d7d8a;letter-spacing:.02em;font-weight:400}
+.tlx-shotlist{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding-right:2px}
+.tlx-shotlist::-webkit-scrollbar{width:8px}
+.tlx-shotlist::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:99px}
+.tlx-root button.tlx-shot{display:flex;align-items:center;gap:10px;text-align:left;padding:7px 10px;border-radius:10px;width:100%}
+.tlx-shot.active{border-color:rgba(240,107,168,.6)!important;background:rgba(240,107,168,.1)!important}
+.tlx-shot-idx{color:#8a8a96}
+.tlx-shot-thumb{flex:none;width:52px;height:30px;border-radius:6px;border:1px solid rgba(255,255,255,.14);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+.tlx-shot-meta{min-width:0;display:flex;flex-direction:column}
+.tlx-shot-title{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tlx-shot-sub{color:#8a8a96}
+.tlx-side-empty{color:#6d6d7a;font-size:13px;line-height:1.7;padding:14px 4px}
+.tlx-side-body{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:12px}
+.tlx-side-title{font-size:16px;font-weight:650;line-height:1.4}
+.tlx-kv{margin:0;display:flex;flex-direction:column;gap:7px}
+.tlx-kv>div{display:flex;justify-content:space-between;gap:12px;font-size:13px}
+.tlx-kv dt{color:#8a8a96}
+.tlx-kv dd{margin:0;color:#e8e8ee}
+.tlx-root button.tlx-side-btn{align-self:flex-start}
+.tlx-side-note{color:#6d6d7a;font-size:12.5px;line-height:1.65;margin-top:auto}
+/* 无画面状态精致不空洞 */
+.tlx-screen-empty-icon{font-size:30px;color:rgba(255,255,255,.35);line-height:1;margin-bottom:10px}
+.tlx-screen-empty-title{font-size:19px;font-weight:650;color:rgba(255,255,255,.88)}
+.tlx-root button.tlx-screen-jump{margin-top:14px;background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.22);border-radius:999px;padding:6px 18px}
+.tlx-screen-title{font-size:clamp(18px,2.2vw,28px)}
+/* 播放 + 编辑合并紧凑一行，导出不截断 */
+.tlx-bar{flex:none;display:flex;align-items:center;gap:8px;flex-wrap:nowrap;overflow:hidden;
+  padding:7px 16px;border-top:1px solid rgba(255,255,255,.07);background:rgba(22,23,29,.92)}
+.tlx-bar button{flex:none;padding:5px 11px;font-size:12.5px}
+.tlx-bar .tlx-play{background:linear-gradient(160deg,#fff,#dbdce2);color:#111;border-color:transparent;
+  font-weight:650;padding:6px 20px;border-radius:999px;box-shadow:0 6px 20px rgba(0,0,0,.5)}
+.tlx-bar .tlx-tc{flex:none;font-size:13px}
+.tlx-bar .tlx-zoom{flex:none}
+.tlx-bar .tlx-zoom input{width:92px}
+.tlx-bar .tlx-msg{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tlx-bar .tlx-export{flex:none}
+.tlx-editor{min-height:0;padding:7px 16px;flex-wrap:nowrap;overflow-x:auto}
+.tlx-editor button,.tlx-editor label{flex:none}
+/* 轨道区：头宽适中，行高权重弹性填满 */
+.tlx-body{min-height:220px}
+.tlx-headers{width:156px}
+.tlx-head{gap:6px;padding:6px 12px}
+.tlx-ruler-head{height:28px;padding:0 12px}
+.tlx-ruler{height:28px}
+.tlx-row{background-image:linear-gradient(90deg,rgba(255,255,255,.03) 1px,transparent 1px)}
+/* 片段卡高度适中、垂直居中，波形/画面条填充 */
+.tlx-clip{top:50%;bottom:auto;transform:translateY(-50%);height:min(80%,104px);min-height:52px;padding:8px 12px}
+.tlx-wave{height:42%;bottom:8px}
+.tlx-filmstrip{position:absolute;left:10px;right:10px;bottom:8px;height:34%;border-radius:5px;pointer-events:none;
+  background:
+    repeating-linear-gradient(90deg,rgba(255,255,255,.16) 0 26px,rgba(0,0,0,.28) 26px 30px),
+    linear-gradient(180deg,rgba(255,255,255,.1),rgba(0,0,0,.22));
+  border:1px solid rgba(255,255,255,.12)}
+/* 空轨：虚线占位框居中偏左，可点击添加，不空荡 */
+.tlx-root button.tlx-empty{position:absolute;left:14px;top:50%;transform:translateY(-50%);
+  width:270px;max-width:60%;height:min(72%,76px);display:flex;align-items:center;justify-content:center;gap:7px;
+  background:transparent;border:1px dashed rgba(255,255,255,.16);border-radius:10px;
+  color:#6d6d7a;font-size:12.5px;cursor:pointer;pointer-events:auto}
+.tlx-root button.tlx-empty:hover{border-color:rgba(240,107,168,.55);color:#c9c9d4;background:rgba(240,107,168,.05)}
+.tlx-empty-plus{font-size:15px;color:#9a9aa6}
+@media (max-width:1180px){.tlx-side{display:none}.tlx-screen{max-width:94%}}
+@media (max-width:860px){
+  .tlx-stage{flex-basis:31%;min-height:210px;padding:10px 12px 8px}
+  .tlx-headers{width:122px}
+  .tlx-bar{padding:6px 10px;gap:6px;overflow-x:auto}
+  .tlx-bar .tlx-msg{display:none}
+}
+.tlx-side{max-width:560px}
+.tlx-side-foot{flex:none;display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.07)}
+.tlx-track-stat{font-size:12px;color:#9a9aa6;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:999px;padding:3px 11px}
+.tlx-track-stat b{color:#e8e8ee;font-weight:600}
+.tlx-side-foot-col{flex-direction:column;gap:3px;color:#6d6d7a;font-size:12px;line-height:1.6}
+.tlx-tick:first-child{transform:translateX(8px)}
+.tlx-side-body{gap:9px;scrollbar-width:none}
+.tlx-side-body::-webkit-scrollbar{display:none}
+.tlx-kv{gap:5px}
