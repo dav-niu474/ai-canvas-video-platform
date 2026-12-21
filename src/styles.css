@@ -148,3 +148,17 @@ input::placeholder,textarea::placeholder{color:var(--faint)}
     transition-duration:.01ms!important;scroll-behavior:auto!important;
   }
 }
+
+/* ===== Muse spec layer (逐页规格) ===== */
+:root{--bg:#0a0b0d;--panel:#131417;--panel2:#1a1c20;--line:rgba(255,255,255,.09);--text:#f4f4f5;--muted:#a1a1aa}
+body{background:#0a0b0d;font-size:14px}
+.topbar{height:56px;padding:0 14px;gap:8px;background:#0a0b0d;backdrop-filter:none}
+.home-btn{width:36px;height:36px;border-radius:12px;background:#f4f4f5}
+.pill{height:36px;padding:0 12px;border-radius:12px;background:#1a1c20;font-size:13px}
+.proj-name{height:36px;border-radius:12px;background:#131417}
+.proj-name input{font-size:14px;font-weight:600}
+.seg{border-radius:12px;padding:3px;background:#131417}
+.seg button{padding:5px 14px;border-radius:8px;font-size:13px}
+.seg button.on{background:#f4f4f5}
+.run-btn{height:36px;padding:0 18px;border-radius:12px;background:#f4f4f5;font-size:13px}
+.stage:has(.npx-panel) .cvx-dock{display:none}

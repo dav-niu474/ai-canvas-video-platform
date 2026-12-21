@@ -17,7 +17,7 @@ const TRACKS: { id: Track; label: string; icon: string; add: string; toggle: str
 ]
 const TRANSITIONS = ['硬切', '叠化', '淡入淡出', '闪白', '推镜', '拉镜', '滑动']
 /* 四轨行高权重：视频最高、字幕最矮，轨道头与轨道行共用同一组权重对齐 */
-const ROW_WEIGHT: Record<Track, number> = { video: 1.35, voice: 1, music: 0.85, subtitle: 0.8 }
+const ROW_WEIGHT: Record<Track, number> = { video: 1.7, voice: 1.15, music: 1.15, subtitle: 0.9 }
 const round1 = (n: number) => Math.round(n * 10) / 10
 const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n))
 const tc = (s: number) => {
@@ -42,7 +42,7 @@ export default function Timeline({ project, onChange, onSelectNode }: Props) {
   const [loop, setLoop] = useState(false)
   const [snap, setSnap] = useState(true)
   const [off, setOff] = useState<Partial<Record<Track, boolean>>>({})
-  const [zoom, setZoom] = useState(56) // px / s
+  const [zoom, setZoom] = useState(42) // px / s
   const [msg, setMsg] = useState('')
   const [exporting, setExporting] = useState(-1) // -1 idle, else 0..100
   const stageRef = useRef<HTMLDivElement>(null)
@@ -313,9 +313,9 @@ export default function Timeline({ project, onChange, onSelectNode }: Props) {
     setZoom(clamp(Math.floor(w / total), 14, 360))
   }
   /* 默认适配内容宽度；用户手动缩放后不再自动覆盖，窗口尺寸变化时未手动缩放则重新适配 */
-  useEffect(() => { if (!userZoomRef.current) fitZoom() }, [total]) // eslint-disable-line react-hooks/exhaustive-deps
+  /* Muse spec: default 42px/s, no auto-fit */
   useEffect(() => {
-    const onResize = () => { if (!userZoomRef.current) fitZoom() }
+    const onResize = () => {}
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [total]) // eslint-disable-line react-hooks/exhaustive-deps

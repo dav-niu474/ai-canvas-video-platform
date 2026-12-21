@@ -325,6 +325,10 @@ export default function App() {
                   try { document.execCommand('copy') } catch { /* fallback */ }
                   ta.remove(); done()
                 }
+              } else if (action === 'ref') {
+                const ref = { ...n, id: uid(), type: 'image' as const, title: n.title + ' · 参考图', x: n.x + 320, y: n.y, order: Math.max(-1, ...project.nodes.map(x => x.order)) + 1, takes: [], starTakeId: '', annotations: [], versions: [], status: 'idle' as const }
+                updateProject({ ...project, nodes: [...project.nodes, ref], edges: [...project.edges, { id: uid(), from: n.id, to: ref.id }] })
+                setSelectedId(ref.id); say('已转参考图节点并连线')
               } else setPanelAction({ kind: action, nonce: Date.now() })
             }} />
           {selected && <NodePanel key={selected.id} node={selected} project={project} providers={store.providers} defaults={store.defaults}

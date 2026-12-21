@@ -129,3 +129,4 @@
 .ad-select-all:hover:not(:disabled){color:#fff;border-color:rgba(255,255,255,.26)}
 .ad-apply{background:linear-gradient(160deg,#fff,#dbdce2);border-radius:11px;box-shadow:0 6px 18px rgba(0,0,0,.45);transition:transform .16s cubic-bezier(.22,1,.36,1),box-shadow .16s,opacity .16s}
 .ad-apply:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 9px 24px rgba(0,0,0,.5)}
+.ad,.agent-drawer{width:min(560px,94vw)!important;background:#131417}

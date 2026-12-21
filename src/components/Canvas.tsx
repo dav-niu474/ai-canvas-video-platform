@@ -10,10 +10,10 @@ export interface CanvasProps {
   selectedId: string
   onSelect: (id: string) => void
   onChange: (p: Project) => void
-  onNodeToolbar?: (action: 'local' | 'copy' | 'info' | 'delete', n: CNode) => void
+  onNodeToolbar?: (action: 'local' | 'ref' | 'copy' | 'info' | 'delete', n: CNode) => void
 }
 
-const NODE_W = 300
+const NODE_W = 232
 const NODE_H: Record<NodeType, number> = {
   text: 164, storyboard: 226, image: 218, video: 218, audio: 182, sticky: 164, group: 164,
 }
@@ -56,7 +56,7 @@ const STATUS_LABEL: Record<CNode['status'], string> = {
 
 export default function Canvas({ project, defaults, selectedId, onSelect, onChange, onNodeToolbar }: CanvasProps) {
   const wrapRef = useRef<HTMLDivElement>(null)
-  const [vp, setVp] = useState<Vp>({ x: 48, y: 36, k: 0.85 })
+  const [vp, setVp] = useState<Vp>({ x: 48, y: 36, k: 0.82 })
   const [multi, setMulti] = useState<Set<string>>(new Set())
   const [history, setHistory] = useState<string[]>([])
   const [future, setFuture] = useState<string[]>([])
@@ -132,7 +132,7 @@ export default function Canvas({ project, defaults, selectedId, onSelect, onChan
 
   const fit = useCallback(() => {
     const el = wrapRef.current; const nodes = projectRef.current.nodes
-    if (!el || !nodes.length) { setVp({ x: 48, y: 36, k: 0.85 }); return }
+    if (!el || !nodes.length) { setVp({ x: 48, y: 36, k: 0.82 }); return }
     const minX = Math.min(...nodes.map(n => n.x)), minY = Math.min(...nodes.map(n => n.y))
     const maxX = Math.max(...nodes.map(n => n.x + NODE_W))
     const maxY = Math.max(...nodes.map(n => n.y + NODE_H[n.type]))
@@ -141,7 +141,7 @@ export default function Canvas({ project, defaults, selectedId, onSelect, onChan
     setVp({ k, x: (el.clientWidth - w * k) / 2 - minX * k, y: (el.clientHeight - 70 - h * k) / 2 - minY * k })
   }, [])
 
-  useEffect(() => { if (!fitted.current) { fitted.current = true; fit() } }, [fit])
+  /* Muse spec: initial zoom 0.82, fit only on demand */
 
   /* wheel: cursor-centred zoom (trackpad pinch arrives as ctrl+wheel) */
   useEffect(() => {
@@ -521,10 +521,11 @@ export default function Canvas({ project, defaults, selectedId, onSelect, onChan
       {/* floating node toolbar (Muse parity): above selected node, centred slightly right */}
       {selectedId && multi.size <= 1 && nodeById.get(selectedId) && (() => {
         const n = nodeById.get(selectedId)!
-        const cx = vp.x + (n.x + NODE_W / 2) * vp.k + 22
-        const top = Math.max(10, vp.y + n.y * vp.k - 66)
+        const cx = Math.max(250, Math.min((wrapRef.current?.clientWidth ?? 1440) - 250, vp.x + (n.x + NODE_W / 2) * vp.k + 22))
+        const top = Math.max(10, vp.y + n.y * vp.k - 56)
         const items = [
           ['local', '局部编辑', 'M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z'],
+          ['ref', '转参考图', 'M4 5h16v14H4z M4 16l5-5 3 3 3-3 5 5 M9 9h.01'],
           ['copy', '复制提示词', 'M9 9h11v11H9z M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1'],
           ['info', '信息', 'M12 16v-5M12 8h.01'],
           ['delete', '删除', 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6'],

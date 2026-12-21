@@ -319,3 +319,14 @@
 .tlx-side-body{gap:9px;scrollbar-width:none}
 .tlx-side-body::-webkit-scrollbar{display:none}
 .tlx-kv{gap:5px}
+
+/* Muse spec */
+.tlx-stage{flex:0 1 36dvh;max-height:36dvh}
+.tlx-headers{width:168px}
+.tlx-row{min-height:64px}
+.tlx-row:first-child{min-height:80px}
+.tlx-row:last-child{min-height:56px}
+.tlx-head{min-height:64px}
+.tlx-bar{gap:6px;padding:7px 12px}
+.tlx-bar .tlx-zoom input{width:64px}
+.tlx-bar button{padding:5px 9px}

@@ -238,3 +238,9 @@
 .pm-preset-top{grid-area:top}.pm-preset>small{grid-area:host}.pm-preset-tags{grid-area:tags;margin:2px 0 0}
 .pm-preset button{grid-area:btn;align-self:center;padding:7px 16px}
 .pm-presets{margin-top:18px}.pm-presets-head{margin-bottom:10px}
+
+/* Muse spec */
+.pm{width:min(1120px,100%);height:min(880px,calc(100vh - 32px));background:#131417;border-color:rgba(255,255,255,.09);border-radius:16px}
+.pm-list{width:240px}
+.pm-head h2{font-size:15px}
+.pm-defaults{grid-template-columns:repeat(4,1fr)}

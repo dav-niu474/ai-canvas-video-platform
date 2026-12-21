@@ -138,9 +138,9 @@ export default function NodePanel({
   const paramsLabel = (() => {
     switch (node.type) {
       case 'image': return `${quality} · ${resolution} · ${node.aspect} · ${qty} 张`
-      case 'video': return `${quality} · ${resolution === '2K' ? '1080p' : resolution} · ${node.aspect} · ${node.duration}s`
+      case 'video': return `${resolution === '2K' ? '720p' : resolution} · ${node.aspect} · ${node.duration}秒`
       case 'storyboard': return `${quality} · ${node.aspect} · ${node.duration}s · ${node.shot}`
-      case 'audio': return `${quality} · ${node.duration}s · ${qty} 条`
+      case 'audio': return `默认音色 · MP3 · 1.0x`
       case 'text': return `${quality} · 推理 · ${qty} 份`
       default: return '参数'
     }
@@ -149,7 +149,7 @@ export default function NodePanel({
   const modelBadge = (provider?.name ?? 'M').trim().charAt(0).toUpperCase() || 'M'
 
   return (
-    <div ref={rootRef} className={'npx-panel' + (expanded ? ' expanded' : '')}
+    <div ref={rootRef} className={'npx-panel' + (expanded ? ' expanded' : '') + (advanced ? ' advanced' : '')}
       onPointerDown={e => e.stopPropagation()}
       onDoubleClick={e => e.stopPropagation()}>
       {/* 参考内容 */}
@@ -189,11 +189,12 @@ export default function NodePanel({
 
       {/* borderless prompt */}
       <textarea ref={promptRef} className="npx-prompt" value={promptValue}
-        placeholder={node.type === 'sticky'
-          ? '导演备注：供下游节点参考…'
-          : node.type === 'text'
-            ? '写下剧本 / 文案内容，下游节点会引用它…'
-            : '描述你想生成的内容，可用 @图1 引用参考内容…'}
+        placeholder={node.type === 'sticky' ? '导演备注：供下游节点参考…'
+          : node.type === 'text' ? '写下剧本 / 文案内容，下游节点会引用它…'
+          : node.type === 'storyboard' ? '描述这一镜的画面、动作与台词…'
+          : node.type === 'image' ? '描述你想生成的画面，可用 @图1 引用参考内容…'
+          : node.type === 'video' ? '描述镜头运动与画面变化，可用 @图1 引用参考内容…'
+          : '写下要合成的旁白 / 台词…'}
         onChange={e => patchPrompt(e.target.value)}
         onKeyDown={e => {
           if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !generating && !nonGenerative) onGenerate(qty)

@@ -263,3 +263,36 @@
   .npx-params-pop, .npx-library-pop { width: min(390px, calc(100vw - 56px)); }
   .npx-info-pop { width: min(320px, calc(100vw - 56px)); }
 }
+
+/* Muse spec: bottom12 width min(600,94%) radius16 padding12 */
+.npx-panel{bottom:12px;width:min(600px,94%);padding:12px;border-radius:16px;background:#131417;border-color:rgba(255,255,255,.09);font-size:14px;backdrop-filter:none}
+.npx-ref-label{font-size:11px;color:#a1a1aa}
+.npx-ref-row{gap:8px;margin-top:8px}
+.npx-ref-tile{width:48px;height:48px;border-radius:12px;background:#1a1c20}
+.npx-ref-add{width:48px;height:48px;border-radius:12px;border:1.5px dashed rgba(255,255,255,.22)}
+.npx-ref-down{font-size:11px;color:#a1a1aa}
+.npx-prompt{min-height:96px;margin-top:10px;padding:2px;font-size:14px;line-height:24px}
+.npx-panel.expanded .npx-prompt{min-height:192px}
+.npx-panel.advanced .npx-ref-label,.npx-panel.advanced .npx-ref-row{display:none}
+.npx-panel.advanced .npx-prompt{min-height:48px;max-height:48px;overflow-y:auto}
+.npx-actions{gap:8px;margin-top:6px}
+.npx-icon-btn{width:36px;height:36px;border-radius:8px}
+.npx-model-capsule,.npx-params-capsule{height:40px;padding:0 14px 0 8px;font-size:13px;background:#1a1c20;border-color:rgba(255,255,255,.09)}
+.npx-model-capsule{max-width:210px}
+.npx-params-capsule{max-width:240px;padding:0 14px}
+.npx-model-badge{width:26px;height:26px;font-size:12px}
+.npx-model-capsule-name{max-width:140px}
+.npx-generate{width:40px;height:40px;background:#f4f4f5}
+.npx-popover{border-radius:16px;background:#131417;border-color:rgba(255,255,255,.09);padding:12px}
+.npx-model-pop{width:360px;max-width:calc(100vw - 32px)}
+.npx-params-pop{width:480px;max-width:calc(100vw - 32px)}
+.npx-seg button{height:36px;border-radius:8px;padding:0 12px;font-size:12px}
+.npx-advanced{margin-top:12px;padding-top:12px;max-height:240px;overflow-y:auto}
+.npx-adv-grid{max-height:none;overflow:visible;grid-template-columns:1fr 1fr;gap:12px}
+.npx-field{background:#1a1c20;border:1px solid rgba(255,255,255,.09);border-radius:12px;padding:10px}
+.npx-field>span{font-size:11px}
+.npx-take-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.npx-take{width:auto;height:64px;border-radius:12px}
+.npx-pin{display:inline-grid;place-items:center;width:20px;height:20px;font-size:11px}
+.npx-params-pop{left:auto;right:-96px}
+.npx-model-pop{left:0}

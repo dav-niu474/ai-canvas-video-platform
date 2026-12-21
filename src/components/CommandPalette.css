@@ -59,3 +59,4 @@
 .cp-empty{padding:38px 16px;line-height:1.7}
 .cp-foot{background:rgba(0,0,0,.24);border-top-color:rgba(255,255,255,.08)}
 .cp-foot-count{font-variant-numeric:tabular-nums}
+.cp,.command-palette{width:min(576px,100%)!important;background:#131417;border-radius:16px}
