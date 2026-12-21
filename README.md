@@ -2,6 +2,12 @@
 
 ![AI 画布视频创作平台主视觉：无限画布节点连线，一句话生成一部片](docs/assets/hero.png)
 
+## 宣传视频
+
+[![观看宣传视频：AI 画布视频创作平台（52 秒）](docs/assets/hero.png)](docs/assets/promo.mp4)
+
+▶ [观看宣传视频（52秒）](docs/assets/promo.mp4)
+
 自有设计与实现版本。无限画布编排文本 / 分镜 / 图片 / 视频 / 音频节点，分镜板组织叙事，时间线完成交付。
 
 **线上体验**：https://ai-canvas-video-platform.pages.dev
