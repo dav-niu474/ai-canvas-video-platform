@@ -15,16 +15,6 @@ interface Props {
   onApplyProject: (p: Project) => void
 }
 
-interface Receipt {
-  id: string
-  at: number
-  title: string
-  source: string
-  lines: string[]
-  failures: string[]
-  prev?: Project
-}
-
 interface ProposalItem {
   id: string
   label: string
@@ -333,27 +323,85 @@ function aiToItems(list: AiProposal[], project: Project, defaults: Defaults): { 
 
 type BatchState = 'idle' | 'queued' | 'running' | 'done' | 'failed'
 
+/* ================= 对话式 Agent =================
+   消息流为唯一交互面：用户气泡 → 思考中 → Agent 回复（流式打字）
+   → 提案卡 / 批量卡内嵌消息流，逐项勾选、应用、撤销都在卡内完成。 */
+
+interface ProposalMsg {
+  kind: 'proposals'
+  id: string
+  source: string
+  groups: ProposalGroup[]
+  checked: Set<string>
+  applied?: { count: number; prev: Project; at: number }
+  undone?: boolean
+}
+interface BatchMsg {
+  kind: 'batch'
+  id: string
+  sel: Set<string>
+  confirm: boolean
+  running: boolean
+  states: Record<string, { state: BatchState; error?: string }>
+  receipt?: { done: number; total: number; failures: string[]; at: number }
+}
+type Msg =
+  | { kind: 'user'; id: string; text: string }
+  | { kind: 'agent'; id: string; text: string; shown: number }
+  | { kind: 'thinking'; id: string; label: string }
+  | { kind: 'error'; id: string; text: string; retryText: string }
+  | ProposalMsg
+  | BatchMsg
+
+const QUICK = [
+  { label: '拆分镜', text: '把剧本拆成分镜' },
+  { label: '优化提示词', text: '优化各节点的提示词' },
+  { label: '补镜头', text: '检查叙事缺口，补缺失的镜头' },
+  { label: '批量生成', text: '批量生成全部节点' },
+  { label: '检查一致性', text: '检查全片一致性：景别、画幅、提示词与轨道缺口' },
+]
+
+const EXAMPLES = [
+  '把开场拆细一点，补一个情绪特写',
+  '哪些节点的提示词太弱？帮我优化',
+  '检查一致性，看看还缺什么',
+]
+
+function intentOf(text: string): 'storyboard' | 'prompt' | 'shots' | 'batch' | 'check' | 'all' {
+  if (/批量|全部生成|一键生成/.test(text)) return 'batch'
+  if (/拆|分镜/.test(text) && !/补/.test(text)) return 'storyboard'
+  if (/提示词|优化/.test(text)) return 'prompt'
+  if (/补.*镜头|缺口|关键帧/.test(text)) return 'shots'
+  if (/一致|检查|缺什么|质检/.test(text)) return 'check'
+  return 'all'
+}
+
 export default function AgentDrawer({ project, providers, defaults, selectedId, viewMode, onClose, onOpenProviders, onGenerateNode, onApplyProject }: Props) {
   const brain = useMemo(() => brainChannel(providers, defaults), [providers, defaults])
   const context = useMemo(() => buildContext(project, selectedId, defaults), [project, selectedId, defaults])
   const [mode, setMode] = useState<AgentMode>(
     viewMode === 'storyboard' ? 'director' : viewMode === 'timeline' ? 'edit' : 'generate')
-  const [instruction, setInstruction] = useState('')
-  const [analyzing, setAnalyzing] = useState(false)
-  const [aiGroup, setAiGroup] = useState<ProposalGroup | null>(null)
-  const [brainNote, setBrainNote] = useState('')
-  const [receipts, setReceipts] = useState<Receipt[]>([])
-  const [checked, setChecked] = useState<Set<string>>(() => new Set())
-  const [batchSel, setBatchSel] = useState<Set<string>>(() => new Set())
-  const [batchConfirm, setBatchConfirm] = useState(false)
-  const [batchState, setBatchState] = useState<Record<string, { state: BatchState; error?: string }>>({})
-  const [batchRunning, setBatchRunning] = useState(false)
+  const [msgs, setMsgs] = useState<Msg[]>([])
+  const [input, setInput] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [removedCtx, setRemovedCtx] = useState<Set<string>>(new Set())
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const projectRef = useRef(project)
+  projectRef.current = project
 
-  const localGroups = useMemo(() => buildProposals(project, defaults), [project, defaults])
-  const groups = useMemo(
-    () => (aiGroup ? [aiGroup, ...localGroups] : localGroups),
-    [aiGroup, localGroups])
-  const allItems = useMemo(() => groups.flatMap(g => g.items), [groups])
+  const doneCount = project.nodes.filter(n => n.status === 'done').length
+  const generatable = project.nodes.filter(n => n.type !== 'sticky' && n.type !== 'group')
+
+  /* 上下文 chips：选中 + 上游 + 下游，可逐个移除（移除后不带入分析） */
+  const ctxChips = useMemo(() => {
+    const chips: { key: string; label: string; role: string }[] = []
+    if (context.selectedTitle) chips.push({ key: 'sel:' + context.selectedTitle, label: context.selectedTitle, role: '选中' })
+    context.upstream.forEach(t => chips.push({ key: 'up:' + t, label: t, role: '上游' }))
+    context.downstream.forEach(t => chips.push({ key: 'down:' + t, label: t, role: '下游' }))
+    return chips
+  }, [context])
+  const activeCtx = ctxChips.filter(c => !removedCtx.has(c.key))
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -361,114 +409,203 @@ export default function AgentDrawer({ project, providers, defaults, selectedId, 
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const seenRef = useRef(new Set<string>())
+  /* 新消息自动滚到底 */
   useEffect(() => {
-    const fresh = allItems.filter(i => !seenRef.current.has(i.id))
-    if (!fresh.length) return
-    fresh.forEach(i => seenRef.current.add(i.id))
-    setChecked(prev => new Set([...prev, ...fresh.map(i => i.id)]))
-  }, [allItems])
+    const el = bodyRef.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [msgs])
 
-  const selected = allItems.filter(i => checked.has(i.id))
-  const toggle = (id: string) => setChecked(s => {
-    const next = new Set(s)
-    if (next.has(id)) next.delete(id); else next.add(id)
-    return next
-  })
+  /* 流式打字：agent 消息 shown 逐步推进到全文 */
+  useEffect(() => {
+    const streaming = msgs.find(m => m.kind === 'agent' && m.shown < m.text.length)
+    if (!streaming || streaming.kind !== 'agent') return
+    const t = window.setTimeout(() => {
+      setMsgs(prev => prev.map(m => m.id === streaming.id && m.kind === 'agent'
+        ? { ...m, shown: Math.min(m.text.length, m.shown + 3) } : m))
+    }, 24)
+    return () => window.clearTimeout(t)
+  }, [msgs])
 
-  const pushReceipt = (r: Omit<Receipt, 'id' | 'at'>) =>
-    setReceipts(prev => [{ ...r, id: uid(), at: Date.now() }, ...prev].slice(0, 6))
+  const patchMsg = (id: string, fn: (m: Msg) => Msg) =>
+    setMsgs(prev => prev.map(m => (m.id === id ? fn(m) : m)))
 
-  const analyze = async () => {
-    if (analyzing) return
-    if (!brain.ready) {
-      setBrainNote(`本地规则兜底：${brain.reason}。下方提案由本地规则分析画布与时间线生成，不调用大模型。`)
+  const agentSay = (text: string) =>
+    setMsgs(prev => [...prev, { kind: 'agent', id: uid(), text, shown: 0 }])
+
+  const localReply = (intent: ReturnType<typeof intentOf>): { text: string; groups: ProposalGroup[] } => {
+    const all = buildProposals(projectRef.current, defaults)
+    const pick = (keys: string[]) => all.filter(g => keys.includes(g.key))
+    const groups = intent === 'storyboard' ? pick(['storyboard'])
+      : intent === 'prompt' ? pick(['prompt'])
+      : intent === 'shots' ? pick(['shots', 'tracks'])
+      : all
+    const total = groups.reduce((s, g) => s + g.items.length, 0)
+    if (!total) {
+      return {
+        groups: [],
+        text: intent === 'check'
+          ? '我检查了一遍：分镜、提示词、镜头链、字幕与配乐都没有明显缺口，结构是完整的。想推进的话可以直接让我批量生成。'
+          : '这一项我看过了，当前没有需要改的——对应内容已经齐了。换个指令试试，或让我做一次全面检查。',
+      }
+    }
+    const names = groups.map(g => `「${g.title}」${g.items.length} 项`).join('、')
+    return {
+      groups,
+      text: `看完了。${intent === 'check' ? '一致性检查发现' : '我准备了'} ${names}，都在下面这张卡里——逐项勾选，确认后再应用，应用后也能一键撤销。`,
+    }
+  }
+
+  const send = async (raw: string) => {
+    const text = raw.trim()
+    if (!text || busy) return
+    setInput('')
+    setBusy(true)
+    const thinkId = uid()
+    setMsgs(prev => [
+      ...prev,
+      { kind: 'user', id: uid(), text },
+      { kind: 'thinking', id: thinkId, label: brain.ready ? `正在调用 ${brain.provider?.name} · ${brain.model} 分析…` : '正在分析画布与时间线…' },
+    ])
+    const intent = intentOf(text)
+    const finishThinking = () => setMsgs(prev => prev.filter(m => m.id !== thinkId))
+
+    /* 批量生成：直接给批量卡，不走提案 */
+    if (intent === 'batch') {
+      await new Promise(r => setTimeout(r, 450))
+      finishThinking()
+      agentSay(`好，这是批量生成卡：勾选要生成的节点，确认成本后开始，进度就在这张卡里。当前走验证通道产出样例 Take，真实供应商单价未知、我不编造。`)
+      setMsgs(prev => [...prev, {
+        kind: 'batch', id: uid(),
+        sel: new Set(generatable.filter(n => n.status !== 'done').map(n => n.id)),
+        confirm: false, running: false, states: {},
+      }])
+      setBusy(false)
       return
     }
-    setAnalyzing(true)
-    setBrainNote(`正在调用 ${brain.provider?.name} · ${brain.model} 分析…`)
-    try {
-      const result = await callBrain(brain, mode, instruction.trim(), context.summary)
-      const { items, dropped } = aiToItems(result.proposals, project, defaults)
-      if (!items.length) throw new Error('大脑提案无法落到当前项目节点')
-      setAiGroup({
-        key: 'ai', title: '大脑提案',
-        desc: result.summary || `由 ${result.modelLabel} 基于选中节点与上下游上下文生成。`,
-        items,
-      })
-      setBrainNote(`✓ 已真实调用 ${result.modelLabel}，生成 ${items.length} 条提案${dropped ? `（${dropped} 条因目标节点不存在已丢弃）` : ''}。逐项勾选后应用。`)
-    } catch (e) {
-      setAiGroup(null)
-      setBrainNote(`大脑调用失败，已回退本地规则兜底：${e instanceof Error ? e.message : String(e)}`)
-    } finally {
-      setAnalyzing(false)
+
+    if (brain.ready) {
+      try {
+        const excluded = ctxChips.filter(c => removedCtx.has(c.key)).map(c => c.label)
+        const ctxText = context.summary + (excluded.length ? `\n用户已从上下文移除：${excluded.join('、')}，不要针对它们提提案。` : '')
+        const result = await callBrain(brain, mode, text, ctxText)
+        const { items, dropped } = aiToItems(result.proposals, projectRef.current, defaults)
+        finishThinking()
+        if (!items.length) throw new Error('大脑提案无法落到当前项目节点')
+        agentSay(`${result.summary || '分析完成。'}共 ${items.length} 条提案${dropped ? `（${dropped} 条因目标节点不存在已丢弃）` : ''}，勾选后应用。`)
+        setMsgs(prev => [...prev, {
+          kind: 'proposals', id: uid(),
+          source: `大脑 ${result.modelLabel} 真实调用`,
+          groups: [{ key: 'ai', title: '大脑提案', desc: `由 ${result.modelLabel} 基于上下文生成，应用无费用，后续生成费用未知。`, items }],
+          checked: new Set(items.map(i => i.id)),
+        }])
+      } catch (e) {
+        finishThinking()
+        setMsgs(prev => [...prev, {
+          kind: 'error', id: uid(),
+          text: `大脑调用失败：${e instanceof Error ? e.message : String(e)}。可以重试，或先用本地规则分析。`,
+          retryText: text,
+        }])
+      } finally {
+        setBusy(false)
+      }
+      return
+    }
+
+    /* 本地规则兜底（明确标注） */
+    await new Promise(r => setTimeout(r, 650))
+    finishThinking()
+    const { text: reply, groups } = localReply(intent)
+    agentSay(reply)
+    if (groups.length) {
+      setMsgs(prev => [...prev, {
+        kind: 'proposals', id: uid(),
+        source: `本地规则兜底（${brain.reason}）`,
+        groups,
+        checked: new Set(groups.flatMap(g => g.items.map(i => i.id))),
+      }])
+    }
+    setBusy(false)
+  }
+
+  const sendLocalFallback = (text: string) => {
+    const intent = intentOf(text)
+    const { text: reply, groups } = localReply(intent === 'batch' ? 'all' : intent)
+    agentSay(`先用本地规则看：${reply}`)
+    if (groups.length) {
+      setMsgs(prev => [...prev, {
+        kind: 'proposals', id: uid(), source: '本地规则兜底（大脑调用失败后）',
+        groups, checked: new Set(groups.flatMap(g => g.items.map(i => i.id))),
+      }])
     }
   }
 
-  const applySelected = () => {
-    if (!selected.length) return
-    const next = selected.reduce((p, item) => item.apply(p), project)
-    pushReceipt({
-      title: `已应用 ${selected.length} 项提案`,
-      source: aiGroup && selected.some(i => aiGroup.items.includes(i))
-        ? `大脑 ${brain.provider?.name ?? ''} · ${brain.model} + 本地规则`
-        : '本地规则（未调用大模型）',
-      lines: selected.map(i => i.label),
-      failures: [],
-      prev: project,
-    })
+  /* ---- 提案卡内应用 / 撤销 ---- */
+  const applyProposalMsg = (msg: ProposalMsg) => {
+    const items = msg.groups.flatMap(g => g.items).filter(i => msg.checked.has(i.id))
+    if (!items.length || msg.applied) return
+    const prev = projectRef.current
+    const next = items.reduce((p, item) => item.apply(p), prev)
     onApplyProject(next)
+    patchMsg(msg.id, m => m.kind === 'proposals'
+      ? { ...m, applied: { count: items.length, prev, at: Date.now() }, undone: false } : m)
+    agentSay(`✓ 已应用 ${items.length} 项（${items.map(i => i.label).join('、')}）。来源：${msg.source}；应用无费用，后续生成费用未知。不满意可以在卡里撤销。`)
   }
 
-  /* ---- 批量生成编排 ---- */
-  const generatable = project.nodes.filter(n => n.type !== 'sticky' && n.type !== 'group')
-  const batchTargets = generatable.filter(n => batchSel.has(n.id))
-  const batchDone = batchTargets.filter(n => batchState[n.id]?.state === 'done').length
-  const batchFailed = batchTargets.filter(n => batchState[n.id]?.state === 'failed')
+  const undoProposalMsg = (msg: ProposalMsg) => {
+    if (!msg.applied || msg.undone) return
+    onApplyProject(msg.applied.prev)
+    patchMsg(msg.id, m => m.kind === 'proposals' ? { ...m, undone: true } : m)
+    agentSay('已撤销这次应用，画布恢复到应用前。卡里的勾选还在，改完可以重新应用。')
+  }
 
-  const runBatch = async (ids: string[]) => {
-    if (batchRunning || !ids.length) return
-    setBatchRunning(true)
-    setBatchConfirm(false)
-    setBatchState(prev => {
-      const next = { ...prev }
-      ids.forEach(id => { next[id] = { state: 'queued' } })
-      return next
-    })
+  /* ---- 批量卡内运行 / 重试 ---- */
+  const runBatchMsg = async (msg: BatchMsg, ids: string[]) => {
+    if (msg.running || !ids.length) return
+    patchMsg(msg.id, m => m.kind === 'batch' ? {
+      ...m, running: true, confirm: false,
+      states: { ...m.states, ...Object.fromEntries(ids.map(id => [id, { state: 'queued' as BatchState }])) },
+    } : m)
     const failures: string[] = []
     let done = 0
     for (const id of ids) {
-      const node = project.nodes.find(n => n.id === id)
-      setBatchState(prev => ({ ...prev, [id]: { state: 'running' } }))
+      const node = projectRef.current.nodes.find(n => n.id === id)
+      patchMsg(msg.id, m => m.kind === 'batch'
+        ? { ...m, states: { ...m.states, [id]: { state: 'running' } } } : m)
       const r = await onGenerateNode(id)
       if (r.ok) {
         done++
-        setBatchState(prev => ({ ...prev, [id]: { state: 'done' } }))
+        patchMsg(msg.id, m => m.kind === 'batch'
+          ? { ...m, states: { ...m.states, [id]: { state: 'done' } } } : m)
       } else {
         failures.push(`${node?.title ?? id}：${r.error ?? '生成失败'}`)
-        setBatchState(prev => ({ ...prev, [id]: { state: 'failed', error: r.error } }))
+        patchMsg(msg.id, m => m.kind === 'batch'
+          ? { ...m, states: { ...m.states, [id]: { state: 'failed', error: r.error } } } : m)
       }
     }
-    setBatchRunning(false)
-    pushReceipt({
-      title: `批量生成完成 ${done}/${ids.length}`,
-      source: '验证通道（真实供应商生成未接入，产出为验证样例 Take）· 单价未知',
-      lines: ids.map(id => project.nodes.find(n => n.id === id)?.title ?? id),
-      failures,
-    })
+    patchMsg(msg.id, m => m.kind === 'batch'
+      ? { ...m, running: false, receipt: { done, total: ids.length, failures, at: Date.now() } } : m)
+    agentSay(failures.length
+      ? `批量生成完成 ${done}/${ids.length}，${failures.length} 项失败（${failures.join('；')}），卡里可以单独重试。产出为验证样例 Take，单价未知。`
+      : `✓ 批量生成完成 ${done}/${ids.length}，回执在卡里。产出为验证样例 Take，真实供应商单价未知。`)
   }
 
-  const doneCount = project.nodes.filter(n => n.status === 'done').length
+  const autoGrow = () => {
+    const el = inputRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = Math.min(120, el.scrollHeight) + 'px'
+  }
 
   return (
     <div className="ad-overlay" onClick={onClose}>
-      <aside className="ad" role="dialog" aria-label="Agent 助手" onClick={e => e.stopPropagation()}>
+      <aside className="ad ad-chat" role="dialog" aria-label="Agent 助手" onClick={e => e.stopPropagation()}>
         <header className="ad-head">
           <span className="ad-avatar">✦</span>
           <div className="ad-head-text">
             <h2>导演助手</h2>
-            <p>{project.name} · {project.nodes.length} 节点 · 已生成 {doneCount}</p>
+            <p>{project.name} · {project.nodes.length} 节点 · 已生成 {doneCount} · {brain.ready ? `大脑 ${brain.provider?.name} · ${brain.model}` : '本地规则兜底'}</p>
           </div>
+          {!brain.ready && <button className="ad-head-config" onClick={onOpenProviders}>去配置渠道</button>}
           <button className="ad-close" onClick={onClose} aria-label="关闭">✕</button>
         </header>
 
@@ -480,178 +617,223 @@ export default function AgentDrawer({ project, providers, defaults, selectedId, 
           ))}
         </div>
 
-        <div className={`ad-brain ${brain.ready ? 'ready' : ''}`}>
-          <div className="ad-brain-top">
-            <strong>{brain.ready ? '● 大脑已接通' : '○ 本地规则兜底'}</strong>
-            <span>{brain.provider?.name ?? '未配置'} · {brain.model}</span>
-            {!brain.ready && <button onClick={onOpenProviders}>去配置渠道</button>}
-          </div>
-          <p>{brain.ready
-            ? '分析将真实调用文本默认渠道（OpenAI 兼容接口），Key 仅保存在本机浏览器、不回显。提案逐项勾选确认后才应用，成本未知不编造。'
-            : `${brain.reason}。在供应商设置里把文本默认渠道切到已填地址与 Key 的供应商后，即可真实调用；当前提案由本地规则生成。`}</p>
-          <p className="ad-context">
-            上下文已自动带入：{context.selectedTitle
-              ? <>选中「{context.selectedTitle}」· 上游 {context.upstream.length} · 下游 {context.downstream.length}</>
-              : '未选中节点（整项目分析）'} · 项目设置与四类默认渠道
-          </p>
-          <div className="ad-ask">
-            <input value={instruction} onChange={e => setInstruction(e.target.value)}
-              placeholder="给助手的指令，如：把开场拆细一点，补情绪特写"
-              onKeyDown={e => { if (e.key === 'Enter') void analyze() }} />
-            <button className={analyzing ? 'on' : ''} aria-pressed={analyzing}
-              disabled={analyzing} onClick={() => void analyze()}>
-              {analyzing ? '分析中…' : '分析并提案'}
-            </button>
-          </div>
-          {brainNote && <p className="ad-brain-note">{brainNote}</p>}
-        </div>
-
-        <div className="ad-body">
-          {receipts.map(r => (
-            <div className="ad-receipt" key={r.id}>
-              <div className="ad-receipt-head">
-                <strong>{r.failures.length ? '⚠' : '✓'} {r.title}</strong>
-                <span>{new Date(r.at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+        <div className="ad-body ad-msgs" ref={bodyRef}>
+          {msgs.length === 0 && (
+            <div className="ad-welcome">
+              <span className="ad-welcome-avatar">✦</span>
+              <h3>我是导演助手，直接跟我说要改什么</h3>
+              <p>{brain.ready
+                ? `大脑已接通 ${brain.provider?.name} · ${brain.model}，分析会真实调用；提案先给你勾选确认，应用后可撤销，成本未知不编造。`
+                : `当前是本地规则兜底（${brain.reason}），提案由本地规则生成并明确标注；去供应商设置接上文本渠道后即可真实调用。`}</p>
+              <div className="ad-examples">
+                {EXAMPLES.map(ex => (
+                  <button key={ex} onClick={() => void send(ex)}>{ex}</button>
+                ))}
               </div>
-              <p className="ad-receipt-source">来源：{r.source}</p>
-              <ul>{r.lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
-              {r.failures.length > 0 && (
-                <ul className="ad-receipt-fail">{r.failures.map((l, i) => <li key={i}>失败 · {l}</li>)}</ul>
-              )}
-              <div className="ad-receipt-actions">
-                {r.prev && <button onClick={() => {
-                  onApplyProject(r.prev!)
-                  setReceipts(prev => prev.filter(x => x.id !== r.id))
-                }}>撤销本次应用</button>}
-                <button className="ghost" onClick={() => setReceipts(prev => prev.filter(x => x.id !== r.id))}>知道了</button>
-              </div>
-            </div>
-          ))}
-
-          {groups.length === 0 && receipts.length === 0 && (
-            <div className="ad-empty">
-              <p>当前项目结构完整：分镜、提示词、镜头、字幕与配乐都没有明显缺口。</p>
-              <p>在上方输入指令让助手分析，或新增文本/镜头后再打开。</p>
             </div>
           )}
 
-          {groups.map(g => (
-            <section key={g.key} className="ad-group">
-              <div className="ad-group-head">
-                <h3>{g.title}</h3>
-                <span>{g.items.filter(i => checked.has(i.id)).length}/{g.items.length} 已选</span>
+          {msgs.map(m => {
+            if (m.kind === 'user') return (
+              <div key={m.id} className="ad-msg user"><div className="ad-bubble">{m.text}</div></div>
+            )
+            if (m.kind === 'thinking') return (
+              <div key={m.id} className="ad-msg agent">
+                <span className="ad-msg-avatar">✦</span>
+                <div className="ad-bubble thinking"><span className="ad-dots"><i /><i /><i /></span>{m.label}</div>
               </div>
-              <p className="ad-group-desc">{g.desc}</p>
-              {g.items.map(item => {
-                const on = checked.has(item.id)
-                return (
-                  <label key={item.id} className={`ad-item ${on ? 'on' : ''}`}>
-                    <input type="checkbox" checked={on} onChange={() => toggle(item.id)} />
-                    <span className="ad-item-main">
-                      <span className="ad-item-top">
-                        <strong>{item.label}</strong>
-                        <em>{item.cost}</em>
-                      </span>
-                      <span className="ad-item-detail">{item.detail}</span>
-                      {(item.before || item.after) && (
-                        <span className="ad-diff">
-                          {item.before && <span className="ad-diff-before">− {item.before}</span>}
-                          {item.after && <span className="ad-diff-after">+ {item.after}</span>}
-                        </span>
-                      )}
-                    </span>
-                  </label>
-                )
-              })}
-            </section>
-          ))}
-
-          <section className="ad-group ad-batch">
-            <div className="ad-group-head">
-              <h3>批量生成编排</h3>
-              <span>{batchSel.size}/{generatable.length} 已选</span>
-            </div>
-            <p className="ad-group-desc">勾选节点一键排队生成，逐个推进并显示进度；失败项可单独重试。当前走验证通道产出样例 Take，真实供应商单价未知、不编造。</p>
-            <div className="ad-batch-tools">
-              <button aria-pressed={generatable.length > 0 && generatable.every(n => batchSel.has(n.id))}
-                onClick={() => setBatchSel(new Set(generatable.map(n => n.id)))}>全选可生成</button>
-              <button onClick={() => setBatchSel(new Set(
-                generatable.filter(n => n.status !== 'done').map(n => n.id)))}>只选未生成</button>
-              <button onClick={() => setBatchSel(new Set())}>清空</button>
-            </div>
-            {generatable.map(n => {
-              const st = batchState[n.id]
-              return (
-                <label key={n.id} className={`ad-batch-row ${batchSel.has(n.id) ? 'on' : ''}`}>
-                  <input type="checkbox" checked={batchSel.has(n.id)} disabled={batchRunning}
-                    onChange={() => setBatchSel(s => {
-                      const next = new Set(s)
-                      if (next.has(n.id)) next.delete(n.id); else next.add(n.id)
-                      return next
-                    })} />
-                  <span className="ad-batch-title">{n.title}</span>
-                  <em>{NODE_LABEL[n.type]} · {n.model}</em>
-                  <span className={`ad-batch-state ${st?.state ?? ''}`}>
-                    {st?.state === 'queued' ? '排队'
-                      : st?.state === 'running' ? '生成中…'
-                      : st?.state === 'done' ? '✓ 完成'
-                      : st?.state === 'failed' ? `✕ ${st.error ?? '失败'}`
-                      : n.status === 'done' ? '已生成' : '待生成'}
-                  </span>
-                  {st?.state === 'failed' && !batchRunning && (
-                    <button className="ad-retry" onClick={e => {
-                      e.preventDefault(); void runBatch([n.id])
-                    }}>重试</button>
-                  )}
-                </label>
-              )
-            })}
-            {batchTargets.length > 0 && (batchRunning || batchDone > 0 || batchFailed.length > 0) && (
-              <div className="ad-progress" aria-label="批量生成进度">
-                <i style={{ width: `${Math.round(((batchDone + batchFailed.length) / Math.max(1, batchTargets.length)) * 100)}%` }} />
-                <span>{batchDone + batchFailed.length}/{batchTargets.length}</span>
+            )
+            if (m.kind === 'agent') return (
+              <div key={m.id} className="ad-msg agent">
+                <span className="ad-msg-avatar">✦</span>
+                <div className="ad-bubble">{m.text.slice(0, m.shown)}{m.shown < m.text.length && <span className="ad-caret" />}</div>
               </div>
-            )}
-            {batchConfirm ? (
-              <div className="ad-cost-confirm">
-                <strong>成本确认</strong>
-                <p>将生成 {batchTargets.length} 个节点（{[...new Set(batchTargets.map(n => n.model))].join('、')}）。
-                  当前为验证通道，不产生真实费用；接入真实供应商后单价取决于其定价、目前未知，届时会在此显示预估再确认。</p>
-                <div>
-                  <button className="primary" onClick={() => void runBatch(batchTargets.map(n => n.id))}>
-                    确认并开始生成
-                  </button>
-                  <button onClick={() => setBatchConfirm(false)}>取消</button>
+            )
+            if (m.kind === 'error') return (
+              <div key={m.id} className="ad-msg agent">
+                <span className="ad-msg-avatar err">!</span>
+                <div className="ad-bubble err">
+                  <p>{m.text}</p>
+                  <div className="ad-err-actions">
+                    <button className="primary" disabled={busy} onClick={() => void send(m.retryText)}>重试</button>
+                    <button disabled={busy} onClick={() => sendLocalFallback(m.retryText)}>用本地规则分析</button>
+                  </div>
                 </div>
               </div>
-            ) : (
-              <button className="ad-batch-run" disabled={!batchTargets.length || batchRunning}
-                aria-pressed={batchRunning}
-                onClick={() => setBatchConfirm(true)}>
-                {batchRunning ? '批量生成中…' : `批量生成所选（${batchTargets.length}）`}
-              </button>
-            )}
-          </section>
+            )
+            if (m.kind === 'proposals') {
+              const items = m.groups.flatMap(g => g.items)
+              const selCount = items.filter(i => m.checked.has(i.id)).length
+              return (
+                <div key={m.id} className="ad-msg agent wide">
+                  <span className="ad-msg-avatar">✦</span>
+                  <div className="ad-card">
+                    <div className="ad-card-head">
+                      <strong>提案 · {selCount}/{items.length} 已选</strong>
+                      <em>{m.source}</em>
+                    </div>
+                    {m.groups.map(g => (
+                      <section key={g.key} className="ad-group">
+                        <div className="ad-group-head"><h3>{g.title}</h3>
+                          <span>{g.items.filter(i => m.checked.has(i.id)).length}/{g.items.length}</span></div>
+                        <p className="ad-group-desc">{g.desc}</p>
+                        {g.items.map(item => {
+                          const on = m.checked.has(item.id)
+                          return (
+                            <label key={item.id} className={`ad-item ${on ? 'on' : ''}`}>
+                              <input type="checkbox" checked={on} disabled={!!m.applied && !m.undone}
+                                onChange={() => patchMsg(m.id, x => {
+                                  if (x.kind !== 'proposals') return x
+                                  const checked = new Set(x.checked)
+                                  if (checked.has(item.id)) checked.delete(item.id); else checked.add(item.id)
+                                  return { ...x, checked }
+                                })} />
+                              <span className="ad-item-main">
+                                <span className="ad-item-top"><strong>{item.label}</strong><em>{item.cost}</em></span>
+                                <span className="ad-item-detail">{item.detail}</span>
+                                {(item.before || item.after) && (
+                                  <span className="ad-diff">
+                                    {item.before && <span className="ad-diff-before">− {item.before}</span>}
+                                    {item.after && <span className="ad-diff-after">+ {item.after}</span>}
+                                  </span>
+                                )}
+                              </span>
+                            </label>
+                          )
+                        })}
+                      </section>
+                    ))}
+                    <div className="ad-card-foot">
+                      {m.applied && !m.undone ? (
+                        <>
+                          <span className="ad-applied-note">✓ 已应用 {m.applied.count} 项 · {new Date(m.applied.at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+                          <button className="ad-undo" onClick={() => undoProposalMsg(m)}>撤销本次应用</button>
+                        </>
+                      ) : (
+                        <>
+                          <button className="ghost" onClick={() => patchMsg(m.id, x => x.kind === 'proposals'
+                            ? { ...x, checked: selCount === items.length ? new Set() : new Set(items.map(i => i.id)) } : x)}>
+                            {selCount === items.length ? '清空' : '全选'}
+                          </button>
+                          <button className="primary" disabled={!selCount} onClick={() => applyProposalMsg(m)}>
+                            {m.undone ? `重新应用所选（${selCount}）` : `应用所选（${selCount}）`}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )
+            }
+            /* batch */
+            const targets = generatable.filter(n => m.sel.has(n.id))
+            const finished = targets.filter(n => ['done', 'failed'].includes(m.states[n.id]?.state ?? '')).length
+            return (
+              <div key={m.id} className="ad-msg agent wide">
+                <span className="ad-msg-avatar">✦</span>
+                <div className="ad-card">
+                  <div className="ad-card-head">
+                    <strong>批量生成 · {m.sel.size}/{generatable.length} 已选</strong>
+                    <em>验证通道 · 单价未知</em>
+                  </div>
+                  <div className="ad-batch-tools">
+                    <button onClick={() => patchMsg(m.id, x => x.kind === 'batch' ? { ...x, sel: new Set(generatable.map(n => n.id)) } : x)}>全选可生成</button>
+                    <button onClick={() => patchMsg(m.id, x => x.kind === 'batch' ? { ...x, sel: new Set(generatable.filter(n => n.status !== 'done').map(n => n.id)) } : x)}>只选未生成</button>
+                    <button onClick={() => patchMsg(m.id, x => x.kind === 'batch' ? { ...x, sel: new Set() } : x)}>清空</button>
+                  </div>
+                  {generatable.map(n => {
+                    const st = m.states[n.id]
+                    return (
+                      <label key={n.id} className={`ad-batch-row ${m.sel.has(n.id) ? 'on' : ''}`}>
+                        <input type="checkbox" checked={m.sel.has(n.id)} disabled={m.running}
+                          onChange={() => patchMsg(m.id, x => {
+                            if (x.kind !== 'batch') return x
+                            const sel = new Set(x.sel)
+                            if (sel.has(n.id)) sel.delete(n.id); else sel.add(n.id)
+                            return { ...x, sel }
+                          })} />
+                        <span className="ad-batch-title">{n.title}</span>
+                        <em>{NODE_LABEL[n.type]} · {n.model}</em>
+                        <span className={`ad-batch-state ${st?.state ?? ''}`}>
+                          {st?.state === 'queued' ? '排队'
+                            : st?.state === 'running' ? '生成中…'
+                            : st?.state === 'done' ? '✓ 完成'
+                            : st?.state === 'failed' ? `✕ ${st.error ?? '失败'}`
+                            : n.status === 'done' ? '已生成' : '待生成'}
+                        </span>
+                        {st?.state === 'failed' && !m.running && (
+                          <button className="ad-retry" onClick={e => { e.preventDefault(); void runBatchMsg(m, [n.id]) }}>重试</button>
+                        )}
+                      </label>
+                    )
+                  })}
+                  {(m.running || finished > 0) && targets.length > 0 && (
+                    <div className="ad-progress" aria-label="批量生成进度">
+                      <i style={{ width: `${Math.round((finished / targets.length) * 100)}%` }} />
+                      <span>{finished}/{targets.length}</span>
+                    </div>
+                  )}
+                  {m.receipt && !m.running && (
+                    <p className="ad-batch-receipt">
+                      回执：完成 {m.receipt.done}/{m.receipt.total}
+                      {m.receipt.failures.length ? ` · 失败 ${m.receipt.failures.join('；')}` : ' · 无失败'}
+                      {' '}· {new Date(m.receipt.at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                      {' '}· 验证样例 Take，单价未知
+                    </p>
+                  )}
+                  {m.confirm ? (
+                    <div className="ad-cost-confirm">
+                      <strong>成本确认</strong>
+                      <p>将生成 {targets.length} 个节点（{[...new Set(targets.map(n => n.model))].join('、')}）。当前为验证通道，不产生真实费用；接入真实供应商后单价取决于其定价、目前未知，届时会在此显示预估再确认。</p>
+                      <div>
+                        <button className="primary" onClick={() => void runBatchMsg(m, targets.map(n => n.id))}>确认并开始生成</button>
+                        <button onClick={() => patchMsg(m.id, x => x.kind === 'batch' ? { ...x, confirm: false } : x)}>取消</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button className="ad-batch-run" disabled={!targets.length || m.running} aria-pressed={m.running}
+                      onClick={() => patchMsg(m.id, x => x.kind === 'batch' ? { ...x, confirm: true } : x)}>
+                      {m.running ? '批量生成中…' : `批量生成所选（${targets.length}）`}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )
+          })}
         </div>
 
-        <footer className="ad-foot">
-          <div className="ad-foot-meta">
-            <span>已选 {selected.length} 项提案</span>
-            <small>{brain.ready ? `大脑 ${brain.provider?.name} · ${brain.model}` : '本地规则兜底'} · 应用无费用 · 真实生成费用未知</small>
+        <div className="ad-composer">
+          <div className="ad-ctx-bar" aria-label="上下文">
+            <span className="ad-ctx-label">上下文</span>
+            {activeCtx.length === 0 && <span className="ad-ctx-empty">整项目分析（未选中节点）</span>}
+            {activeCtx.map(c => (
+              <span key={c.key} className={`ad-chip ${c.role === '选中' ? 'sel' : ''}`}>
+                <em>{c.role}</em>{c.label}
+                <button aria-label={`移除上下文 ${c.label}`} title="移除后不带入分析"
+                  onClick={() => setRemovedCtx(s => new Set([...s, c.key]))}>✕</button>
+              </span>
+            ))}
+            {removedCtx.size > 0 && (
+              <button className="ad-ctx-restore" onClick={() => setRemovedCtx(new Set())}>恢复全部</button>
+            )}
           </div>
-          <button className="ad-select-all" disabled={!allItems.length}
-            onClick={() => setChecked(prev => {
-              const next = new Set(prev)
-              const allOn = allItems.every(i => next.has(i.id))
-              allItems.forEach(i => allOn ? next.delete(i.id) : next.add(i.id))
-              return next
-            })}>
-            {allItems.length && allItems.every(i => checked.has(i.id)) ? '清空' : '全选'}
-          </button>
-          <button className="ad-apply" disabled={!selected.length} onClick={applySelected}>
-            应用所选提案
-          </button>
-        </footer>
+          <div className="ad-quick">
+            {QUICK.map(q => (
+              <button key={q.label} disabled={busy} onClick={() => void send(q.text)}>{q.label}</button>
+            ))}
+          </div>
+          <div className="ad-input-row">
+            <textarea ref={inputRef} value={input} rows={1}
+              placeholder={busy ? '助手正在处理…' : '跟导演助手说要改什么，如：把开场拆细一点'}
+              onChange={e => { setInput(e.target.value); autoGrow() }}
+              onKeyDown={e => {
+                if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(input) }
+              }} />
+            <button className="ad-send" disabled={busy || !input.trim()} aria-label="发送"
+              onClick={() => void send(input)}>↑</button>
+          </div>
+          <p className="ad-composer-note">Enter 发送 · Shift+Enter 换行 · 提案确认后才应用 · {brain.ready ? `大脑 ${brain.provider?.name} · ${brain.model}` : '本地规则兜底'} · 成本未知不编造</p>
+        </div>
       </aside>
     </div>
   )
