@@ -250,7 +250,7 @@ export default function App() {
         <button className={'pill' + (libraryTab === 'templates' ? ' on' : '')} aria-pressed={libraryTab === 'templates'} onClick={() => setLibraryTab('templates')}>▦ 模板</button>
         <button className={'pill' + (libraryTab === 'assets' ? ' on' : '')} aria-pressed={libraryTab === 'assets'} onClick={() => setLibraryTab('assets')}>◈ 素材</button>
         <button className={'pill' + (showProvider ? ' on' : '')} aria-pressed={showProvider} onClick={() => setShowProvider(true)}>⚙ 供应商 <b className="badge">{store.providers.length}</b></button>
-        <button className={'pill agent-pill' + (showAgent ? ' on' : '')} aria-pressed={showAgent} onClick={() => setShowAgent(true)}>✦ Agent</button>
+        <button className={'pill agent-pill' + (showAgent ? ' on' : '')} aria-pressed={showAgent} title={showAgent ? '收起 Agent Copilot' : '展开 Agent Copilot'} onClick={() => setShowAgent(v => !v)}>✦ Agent</button>
         <div className="seg">
           {([['canvas', '画布'], ['storyboard', '分镜板'], ['timeline', '时间线']] as [Mode, string][]).map(([m, label]) =>
             <button key={m} className={mode === m ? 'on' : ''} aria-pressed={mode === m} onClick={() => setMode(m)}>{label}</button>)}
@@ -309,11 +309,13 @@ export default function App() {
       </main>
       {library}
       {providerModal}
-      {showAgent && <AgentDrawer project={project} providers={store.providers} defaults={store.defaults}
-        selectedId={selectedId} viewMode={mode} onClose={() => setShowAgent(false)}
+      <AgentDrawer key={project.id} project={project} providers={store.providers} defaults={store.defaults}
+        selectedId={selectedId} viewMode={mode}
+        expanded={showAgent} onExpandedChange={setShowAgent}
+        panelOpen={mode === 'canvas' && !!selected}
         onOpenProviders={() => setShowProvider(true)}
         onGenerateNode={id => generateNode(id, 1, true)}
-        onApplyProject={p => { updateProject(p); say('Agent 提案已应用，可在画布查看') }} />}
+        onApplyProject={p => { updateProject(p); say('Agent 提案已应用，可在画布查看') }} />
       {showCmd && <CommandPalette onClose={() => setShowCmd(false)} items={cmdItems} />}
       {toast && <div className="toast">{toast}</div>}
     </div>

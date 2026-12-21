@@ -188,7 +188,7 @@ export default function Canvas({ project, defaults, selectedId, onSelect, onChan
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input,textarea,select,[contenteditable],.npx-panel')) return
+      if (e.target instanceof Element && e.target.closest('input,textarea,select,[contenteditable],.npx-panel')) return
       if (e.key === 'Escape' && document.querySelector('.npx-popover,.npx-info-pop')) return
       const mod = e.metaKey || e.ctrlKey
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo() }

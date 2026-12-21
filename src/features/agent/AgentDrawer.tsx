@@ -9,7 +9,11 @@ interface Props {
   defaults: Defaults
   selectedId: string
   viewMode: 'canvas' | 'storyboard' | 'timeline'
-  onClose: () => void
+  /** 底部 Copilot：展开为对话卡 / 收起为浮动输入条 */
+  expanded: boolean
+  onExpandedChange: (v: boolean) => void
+  /** 节点面板打开时自动避让（隐藏，关闭后恢复原状态） */
+  panelOpen: boolean
   onOpenProviders: () => void
   onGenerateNode: (id: string) => Promise<{ ok: boolean; error?: string }>
   onApplyProject: (p: Project) => void
@@ -376,7 +380,7 @@ function intentOf(text: string): 'storyboard' | 'prompt' | 'shots' | 'batch' | '
   return 'all'
 }
 
-export default function AgentDrawer({ project, providers, defaults, selectedId, viewMode, onClose, onOpenProviders, onGenerateNode, onApplyProject }: Props) {
+export default function AgentDrawer({ project, providers, defaults, selectedId, viewMode, expanded, onExpandedChange, panelOpen, onOpenProviders, onGenerateNode, onApplyProject }: Props) {
   const brain = useMemo(() => brainChannel(providers, defaults), [providers, defaults])
   const context = useMemo(() => buildContext(project, selectedId, defaults), [project, selectedId, defaults])
   const [mode, setMode] = useState<AgentMode>(
@@ -387,6 +391,8 @@ export default function AgentDrawer({ project, providers, defaults, selectedId, 
   const [removedCtx, setRemovedCtx] = useState<Set<string>>(new Set())
   const bodyRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const barInputRef = useRef<HTMLInputElement>(null)
+  const modeLabel = AGENT_MODES.find(m => m.key === mode)?.label ?? '导演助手'
   const projectRef = useRef(project)
   projectRef.current = project
 
@@ -403,11 +409,21 @@ export default function AgentDrawer({ project, providers, defaults, selectedId, 
   }, [context])
   const activeCtx = ctxChips.filter(c => !removedCtx.has(c.key))
 
+  /* Esc 收起对话卡回浮动条（对话保留） */
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    if (!expanded || panelOpen) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onExpandedChange(false) }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [expanded, panelOpen, onExpandedChange])
+
+  /* 展开时聚焦输入框并滚到最新消息；收起不抢焦点 */
+  useEffect(() => {
+    if (!expanded || panelOpen) return
+    const el = bodyRef.current
+    if (el) el.scrollTop = el.scrollHeight
+    inputRef.current?.focus({ preventScroll: true })
+  }, [expanded, panelOpen])
 
   /* 新消息自动滚到底 */
   useEffect(() => {
@@ -459,6 +475,7 @@ export default function AgentDrawer({ project, providers, defaults, selectedId, 
     const text = raw.trim()
     if (!text || busy) return
     setInput('')
+    onExpandedChange(true)
     setBusy(true)
     const thinkId = uid()
     setMsgs(prev => [
@@ -597,16 +614,36 @@ export default function AgentDrawer({ project, providers, defaults, selectedId, 
   }
 
   return (
-    <div className="ad-overlay" onClick={onClose}>
-      <aside className="ad ad-chat" role="dialog" aria-label="Agent 助手" onClick={e => e.stopPropagation()}>
+    <div className={`ad-copilot view-${viewMode}${expanded ? ' expanded' : ''}${panelOpen ? ' avoid' : ''}`}
+      aria-hidden={panelOpen || undefined}>
+      {!expanded ? (
+        <form className="ad-bar" aria-label="Agent Copilot"
+          onSubmit={e => { e.preventDefault(); void send(input) }}>
+          <button type="button" className="ad-bar-mode" aria-label={`展开${modeLabel}对话`}
+            title={brain.ready ? `大脑 ${brain.provider?.name} · ${brain.model}（真实调用）` : `本地规则兜底（${brain.reason}）`}
+            onClick={() => onExpandedChange(true)}>
+            <span className="ad-bar-spark">✦</span>
+            <span>{busy ? '思考中…' : modeLabel}</span>
+            <i className={`ad-bar-dot${brain.ready ? ' ready' : ''}`} />
+          </button>
+          <input ref={barInputRef} value={input} disabled={busy}
+            placeholder={busy ? '助手正在处理…' : '跟导演助手说要改什么，如：把开场拆细一点'}
+            aria-label="给 Agent 发指令"
+            onChange={e => setInput(e.target.value)} />
+          <button type="submit" className="ad-send ad-bar-send" disabled={busy || !input.trim()} aria-label="发送">↑</button>
+          <button type="button" className="ad-bar-expand" aria-label="展开 Agent 对话" title="展开对话"
+            onClick={() => onExpandedChange(true)}>⌃</button>
+        </form>
+      ) : (
+      <section className="ad-shell ad-chat" role="dialog" aria-label="Agent 助手">
         <header className="ad-head">
           <span className="ad-avatar">✦</span>
           <div className="ad-head-text">
-            <h2>导演助手</h2>
+            <h2>{modeLabel}</h2>
             <p>{project.name} · {project.nodes.length} 节点 · 已生成 {doneCount} · {brain.ready ? `大脑 ${brain.provider?.name} · ${brain.model}` : '本地规则兜底'}</p>
           </div>
           {!brain.ready && <button className="ad-head-config" onClick={onOpenProviders}>去配置渠道</button>}
-          <button className="ad-close" onClick={onClose} aria-label="关闭">✕</button>
+          <button className="ad-close ad-collapse" onClick={() => onExpandedChange(false)} aria-label="收起为浮动条" title="收起（Esc）">⌄</button>
         </header>
 
         <div className="ad-modes" role="tablist" aria-label="Agent 模式">
@@ -834,7 +871,8 @@ export default function AgentDrawer({ project, providers, defaults, selectedId, 
           </div>
           <p className="ad-composer-note">Enter 发送 · Shift+Enter 换行 · 提案确认后才应用 · {brain.ready ? `大脑 ${brain.provider?.name} · ${brain.model}` : '本地规则兜底'} · 成本未知不编造</p>
         </div>
-      </aside>
+      </section>
+      )}
     </div>
   )
 }
