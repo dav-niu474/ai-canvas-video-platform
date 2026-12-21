@@ -8,6 +8,7 @@ interface Props {
   onCreate: () => void
   onDelete: (id: string) => void
   onTemplate: (name: string, spec?: TemplateSpec) => void
+  onOpenLibrary: (tab: 'templates' | 'assets') => void
 }
 
 // 入口/模板均以示例管线起步，差异在画幅、额外节点与轨道片段，meta 与实际创建一致
@@ -58,7 +59,7 @@ function projectStats(p: Project) {
   return { done, total: work.length, busy, progress, seconds, shots }
 }
 
-export default function Home({ projects, onOpen, onCreate, onDelete, onTemplate }: Props) {
+export default function Home({ projects, onOpen, onCreate, onDelete, onTemplate, onOpenLibrary }: Props) {
   const [nav, setNav] = useState('workbench')
   const [query, setQuery] = useState('')
   const [confirmId, setConfirmId] = useState('')
@@ -75,6 +76,7 @@ export default function Home({ projects, onOpen, onCreate, onDelete, onTemplate 
   }), [projects])
 
   const scrollTo = (key: string) => {
+    if (key === 'templates' || key === 'assets') { onOpenLibrary(key); return }
     setNav(key)
     document.getElementById(`hm-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
@@ -95,7 +97,7 @@ export default function Home({ projects, onOpen, onCreate, onDelete, onTemplate 
             <button key={n.key} className={nav === n.key ? 'active' : ''} onClick={() => scrollTo(n.key)}>
               <span className="hm-nav-icon">{n.icon}</span>{n.label}
               {n.key === 'projects' && <em>{projects.length}</em>}
-              {n.key === 'templates' && <em>{TEMPLATES.length}</em>}
+              {n.key === 'templates' && <em>10+</em>}
             </button>
           ))}
         </nav>
@@ -198,11 +200,11 @@ export default function Home({ projects, onOpen, onCreate, onDelete, onTemplate 
         <section id="hm-templates" className="hm-section">
           <div className="hm-section-head">
             <h2>模板库</h2>
-            <span>点击即以示例管线建项目（画幅 / 节点 / 轨道按模板预置）</span>
+            <button className="hm-btn" onClick={() => onOpenLibrary('templates')}>打开完整模板库 →</button>
           </div>
           <div className="hm-templates">
             {TEMPLATES.map(t => (
-              <button key={t.name} className="hm-template" onClick={() => onTemplate(t.name, t.spec)}>
+              <button key={t.name} className="hm-template" onClick={() => onOpenLibrary('templates')}>
                 <span className="hm-template-cover" style={{
                   background: `linear-gradient(135deg, hsl(${t.hue} 45% 30%), hsl(${t.hue + 50} 45% 16%))`,
                 }} />
@@ -217,8 +219,11 @@ export default function Home({ projects, onOpen, onCreate, onDelete, onTemplate 
         </section>
 
         <section id="hm-assets" className="hm-section hm-note">
-          <h2>素材库</h2>
-          <p>跨项目素材库尚未实现：已生成的关键帧、镜头与配音只保存在各自项目的画布里，不会自动汇集、也不能跨项目复用。当前全部项目共 {totals.done} 个已生成节点，打开对应项目即可查看。</p>
+          <div className="hm-section-head">
+            <h2>素材库</h2>
+            <button className="hm-btn" onClick={() => onOpenLibrary('assets')}>打开素材库 →</button>
+          </div>
+          <p>角色 / 场景 / 道具 / 风格 / 提示词五类预置素材，支持收藏、上传本地图片、新建提示词素材；打开项目后在画布顶栏「素材」里一键插入节点或作参考图。素材与我的模板保存在本机浏览器。</p>
         </section>
         <section id="hm-trash" className="hm-section hm-note">
           <h2>回收站</h2>

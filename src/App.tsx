@@ -11,6 +11,8 @@ import Timeline from './components/Timeline'
 import ProviderModal from './components/ProviderModal'
 import AgentDrawer from './components/AgentDrawer'
 import CommandPalette from './components/CommandPalette'
+import Library from './components/Library'
+import { Template, Asset, instantiateTemplate } from './library'
 
 type Mode = 'canvas' | 'storyboard' | 'timeline'
 const LS = 'ai-canvas-v3'
@@ -77,7 +79,7 @@ export default function App() {
   const [showProvider, setShowProvider] = useState(false)
   const [showAgent, setShowAgent] = useState(false)
   const [showCmd, setShowCmd] = useState(false)
-  const [showTemplates, setShowTemplates] = useState(false)
+  const [libraryTab, setLibraryTab] = useState<'templates' | 'assets' | null>(null)
   const [queue, setQueue] = useState<{ id: string; label: string; state: string }[]>([])
   const [toast, setToast] = useState('')
   const [panelAction, setPanelAction] = useState<{ kind: 'local' | 'info'; nonce: number } | null>(null)
@@ -92,7 +94,7 @@ export default function App() {
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setShowCmd(v => !v) }
-      if (e.key === 'Escape') { setShowCmd(false); setShowTemplates(false) }
+      if (e.key === 'Escape') { setShowCmd(false); setLibraryTab(null) }
     }
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
   }, [])
@@ -123,8 +125,46 @@ export default function App() {
   }
   const templateProject = (name: string, spec?: TemplateSpec) => {
     const p = seedProject(name, spec)
-    setStore(s => ({ ...s, projects: [p, ...s.projects] })); setOpenId(p.id); setMode('canvas'); setShowTemplates(false); setSelectedId('')
+    setStore(s => ({ ...s, projects: [p, ...s.projects] })); setOpenId(p.id); setMode('canvas'); setLibraryTab(null); setSelectedId('')
     say('已从模板创建：' + name)
+  }
+  const applyTemplate = (t: Template, replace: boolean) => {
+    const data = instantiateTemplate(t, store.defaults)
+    if (replace && project) {
+      updateProject({ ...project, ...data }); setSelectedId(''); setMode('canvas')
+      say('已应用模板到当前画布：' + t.name)
+    } else {
+      const p: Project = { ...data, id: uid(), updatedAt: Date.now() }
+      setStore(s => ({ ...s, projects: [p, ...s.projects] })); setOpenId(p.id); setMode('canvas'); setSelectedId('')
+      say('已从模板创建：' + t.name)
+    }
+    setLibraryTab(null)
+  }
+  const insertAsset = (a: Asset) => {
+    if (!project) { say('先打开或新建一个项目再插入素材'); return }
+    if (a.cat === '提示词' && selected) {
+      const sep = (selected.prompt || selected.content) ? ' ' : ''
+      const merged = (selected.prompt || selected.content) + sep + a.prompt
+      updateProject({ ...project, nodes: project.nodes.map(n => n.id === selected.id
+        ? { ...n, prompt: merged, content: (n.type === 'text' || n.type === 'sticky') ? merged : n.content } : n) })
+      setMode('canvas'); setLibraryTab(null); say('提示词已插入节点「' + selected.title + '」面板')
+      return
+    }
+    const off = (project.nodes.length % 5) * 46
+    const node = {
+      id: uid(), type: a.nodeType, title: a.name, x: 240 + off, y: 200 + off,
+      prompt: a.prompt, content: a.nodeType === 'sticky' || a.nodeType === 'text' ? a.prompt : '',
+      aspect: '16:9', duration: 5, providerId: 'muse-validation',
+      model: 'muse-verify-' + (a.nodeType === 'image' ? 'image' : a.nodeType === 'video' ? 'video' : a.nodeType === 'audio' ? 'audio' : 'text'),
+      order: Math.max(-1, ...project.nodes.map(n => n.order)) + 1, shot: '中景',
+      takes: [], starTakeId: '', annotations: [], versions: [], status: 'idle' as const,
+      imageUrl: a.imageUrl,
+    }
+    const edges = selected && a.cat !== '提示词'
+      ? [...project.edges, { id: uid(), from: node.id, to: selected.id }] : project.edges
+    updateProject({ ...project, nodes: [...project.nodes, node], edges })
+    setSelectedId(node.id); setMode('canvas'); setLibraryTab(null)
+    say(selected && a.cat !== '提示词' ? '素材已插入并连到「' + selected.title + '」作参考' : '素材已插入画布：' + a.name)
   }
   const generateNode = (nodeId: string, qty = 1, silent = false, delayMs = 0) => {
     if (!project) return
@@ -179,6 +219,8 @@ export default function App() {
       { label: '回到主页', hint: '项目海报墙', run: () => setOpenId('') },
       { label: '新建工程', hint: '空白画布', run: () => createProject() },
       { label: '供应商设置', hint: '渠道与四类默认', run: () => setShowProvider(true) },
+      { label: '模板库', hint: '分类 / 搜索 / 应用 / 我的模板', run: () => setLibraryTab('templates') },
+      { label: '素材库', hint: '角色 / 场景 / 道具 / 风格 / 提示词', run: () => setLibraryTab('assets') },
       project
         ? { label: 'Agent 副驾驶', hint: '提案制助手', run: () => setShowAgent(true) }
         : { label: 'Agent 副驾驶', hint: '需先打开项目', run: needProject('Agent 副驾驶') },
@@ -198,6 +240,9 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project])
 
+  const library = libraryTab && <Library initialTab={libraryTab} project={project ?? null}
+    hasSelection={!!selected} onClose={() => setLibraryTab(null)}
+    onApplyTemplate={applyTemplate} onInsertAsset={insertAsset} say={say} />
   const providerModal = showProvider && <ProviderModal providers={store.providers} defaults={store.defaults}
     onClose={() => setShowProvider(false)}
     onChange={(providers, defaults) => setStore(s => ({ ...s, providers, defaults }))} />
@@ -208,7 +253,8 @@ export default function App() {
         onOpen={id => { setOpenId(id); setMode('canvas'); setSelectedId('') }}
         onCreate={() => createProject()}
         onDelete={id => setStore(s => ({ ...s, projects: s.projects.filter(p => p.id !== id) }))}
-        onTemplate={templateProject} />
+        onTemplate={templateProject} onOpenLibrary={setLibraryTab} />
+      {library}
       {providerModal}
       {showCmd && <CommandPalette onClose={() => setShowCmd(false)} items={cmdItems} />}
       {toast && <div className="toast">{toast}</div>}
@@ -224,17 +270,8 @@ export default function App() {
         <span className="save-state"><i />{saveOk ? '已保存到本地' : '本地保存失败'}</span>
         <div className="spacer" />
         <button className="pill" onClick={saveNow}>▣ 保存</button>
-        <div className="menu-wrap">
-          <button className="pill" onClick={() => setShowTemplates(v => !v)}>▦ 模板</button>
-          {showTemplates && <div className="menu">
-            {([
-              ['短剧分镜管线', { aspect: '9:16', hue: 222, subtitle: true }],
-              ['带货视频管线', { aspect: '9:16', hue: 18, subtitle: true }],
-              ['雨夜来信示例', { aspect: '16:9', hue: 222 }],
-            ] as [string, TemplateSpec][]).map(([t, spec]) =>
-              <button key={t} onClick={() => templateProject(t, spec)}>{t}</button>)}
-          </div>}
-        </div>
+        <button className="pill" onClick={() => setLibraryTab('templates')}>▦ 模板</button>
+        <button className="pill" onClick={() => setLibraryTab('assets')}>◈ 素材</button>
         <button className="pill" onClick={() => setShowProvider(true)}>⚙ 供应商 <b className="badge">{store.providers.length}</b></button>
         <button className="pill agent-pill" onClick={() => setShowAgent(true)}>✦ Agent</button>
         <div className="seg">
@@ -289,6 +326,7 @@ export default function App() {
         {mode === 'storyboard' && <Storyboard project={project} defaults={store.defaults} onChange={updateProject} onSelectNode={id => { setSelectedId(id); setMode('canvas') }} />}
         {mode === 'timeline' && <Timeline project={project} onChange={updateProject} onSelectNode={id => { setSelectedId(id); setMode('canvas') }} />}
       </main>
+      {library}
       {providerModal}
       {showAgent && <AgentDrawer project={project} defaults={store.defaults} onClose={() => setShowAgent(false)}
         onApplyProject={p => { updateProject(p); say('Agent 提案已应用，可在画布查看') }} />}

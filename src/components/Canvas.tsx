@@ -684,6 +684,7 @@ function NodeCard({ n, selected, multiSelected, rel, hasDirectorNote, linkHover,
       {(n.type === 'image' || n.type === 'video' || n.type === 'storyboard') && (
         <div className="cvx-preview"
           style={{ background: `linear-gradient(150deg,hsl(${hue} 48% 34%),hsl(${hue + 46} 52% 16%) 72%)` }}>
+          {n.imageUrl && <img className="cvx-preview-img" src={n.imageUrl} alt={n.title} draggable={false} />}
           {n.type === 'storyboard' && (
             <div className="cvx-clapper">
               <span className="cvx-clapper-strip" />
