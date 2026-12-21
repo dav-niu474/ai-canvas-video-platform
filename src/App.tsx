@@ -310,7 +310,7 @@ export default function App() {
       </div>}
       <main className="stage">
         {mode === 'canvas' && <>
-          <Canvas key={project.id} project={project} defaults={store.defaults} selectedId={selectedId} onSelect={setSelectedId} onChange={updateProject}
+          <Canvas key={project.id} project={project} defaults={store.defaults} selectedId={selectedId} onSelect={setSelectedId} onChange={updateProject} onOpenAssets={() => setLibraryTab('assets')}
             onNodeToolbar={(action, n) => {
               if (action === 'delete') {
                 updateProject({ ...project, nodes: project.nodes.filter(x => x.id !== n.id), edges: project.edges.filter(e => e.from !== n.id && e.to !== n.id), clips: project.clips.filter(c => c.nodeId !== n.id) })
@@ -348,9 +348,9 @@ export default function App() {
               updateProject({ ...project, nodes: [...project.nodes, copy] }); setSelectedId(copy.id)
             }}
             onGenerate={qty => generateNode(selected.id, qty)} onClose={() => setSelectedId('')}
-            onProjectChange={updateProject} actionSignal={panelAction} />}
+            onProjectChange={updateProject} onOpenProviders={() => setShowProvider(true)} actionSignal={panelAction} />}
         </>}
-        {mode === 'storyboard' && <Storyboard project={project} defaults={store.defaults} onChange={updateProject} onSelectNode={id => { setSelectedId(id); setMode('canvas') }} />}
+        {mode === 'storyboard' && <Storyboard project={project} defaults={store.defaults} onChange={updateProject} onSelectNode={setSelectedId} onLocateNode={id => { setSelectedId(id); setMode('canvas') }} onRunNode={id => generateNode(id, 1)} />}
         {mode === 'timeline' && <Timeline project={project} onChange={updateProject} onSelectNode={id => { setSelectedId(id); setMode('canvas') }} />}
       </main>
       {library}

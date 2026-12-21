@@ -15,6 +15,7 @@ export interface NodePanelProps {
   onGenerate: (qty: number) => void
   onClose: () => void
   onProjectChange?: (p: Project) => void
+  onOpenProviders?: () => void
   actionSignal?: { kind: 'local' | 'info'; nonce: number } | null
 }
 
@@ -31,16 +32,14 @@ const TYPE_ICON: Record<CNode['type'], string> = {
   sticky: 'M6 3h12v12l-4 4H6z M14 19v-4h4 M9 8h6M9 12h4',
   group: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
 }
-const ASPECTS = ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9']
-const SHOTS = ['景别未定', '全景', '中景', '近景', '特写', '过肩', '俯拍']
+const ASPECTS = ['16:9', '9:16', '1:1', '4:3', '21:9']
+const SHOTS = ['远景', '全景', '中景', '近景', '特写', '大特写']
 const STATUS_LABEL: Record<CNode['status'], string> = {
   idle: '待生成', queued: '排队中', generating: '生成中…', done: '已生成', failed: '生成失败',
 }
-const PROMPT_TEMPLATES = [
-  '电影感，暖黄灯光与冷蓝雨幕对比，写实，浅景深。',
-  '半写实 3D CG，细腻材质，柔和体积光，画面干净。',
-  '手持跟拍，人物缓慢回头，环境声与雨声交织。',
-  '克制的钢琴与弦乐铺底，情绪递进，不抢旁白。',
+const PROMPT_GROUPS: [string, string[]][] = [
+  ['风格', ['电影感冷暖对比', '雨夜霓虹', '国风留白', '赛博都市', '高级产品光', '纪实手持', '治愈田园', '悬疑暗调']],
+  ['镜头语言', ['缓慢推镜', '环绕展示', '航拍拉远', '过肩对峙', '特写转场', '跟拍长镜头']],
 ]
 
 type Pop = 'model' | 'params' | 'refs' | 'library' | ''
@@ -56,7 +55,7 @@ function Icon({ d, size = 19 }: { d: string; size?: number }) {
 
 export default function NodePanel({
   node, project, providers, defaults, onChange, onDelete, onDuplicate,
-  onGenerate, onProjectChange, actionSignal,
+  onGenerate, onProjectChange, onOpenProviders, actionSignal,
 }: NodePanelProps) {
   const [pop, setPop] = useState<Pop>('')
   const [advanced, setAdvanced] = useState(false)
@@ -149,6 +148,28 @@ export default function NodePanel({
     }
   })()
 
+  const imageRefs = upstream.filter(({ node: u }) => u.type === 'image' || u.type === 'video')
+  const effectivePrompt = [
+    ...upstream.filter(({ node: u }) => u.type === 'sticky').map(({ node: u }) => `${u.content || u.prompt}`),
+    promptValue,
+    ...node.annotations.map((a, i) => `【标注${i + 1}】${a}`),
+  ].filter(Boolean).join('\n')
+  const moveRef = (edgeId: string, dir: -1 | 1) => {
+    if (!onProjectChange) return
+    const edges = [...project.edges]
+    const refIds = imageRefs.map(x => x.edge.id)
+    const pos = refIds.indexOf(edgeId), swap = pos + dir
+    if (swap < 0 || swap >= refIds.length) return
+    const a = edges.findIndex(e => e.id === refIds[pos]), b = edges.findIndex(e => e.id === refIds[swap])
+    ;[edges[a], edges[b]] = [edges[b], edges[a]]
+    onProjectChange({ ...project, edges })
+  }
+  const convertToRef = () => {
+    if (!onProjectChange || !(node.type === 'image' || node.type === 'video')) return
+    const ref: CNode = { ...node, id: uid(), type: 'image', title: node.title + ' · 参考图', x: node.x + 320, y: node.y,
+      order: Math.max(-1, ...project.nodes.map(x => x.order)) + 1, takes: [], starTakeId: '', annotations: [], versions: [], status: 'idle' }
+    onProjectChange({ ...project, nodes: [...project.nodes, ref], edges: [...project.edges, { id: uid(), from: node.id, to: ref.id }] })
+  }
   const modelBadge = (provider?.name ?? 'M').trim().charAt(0).toUpperCase() || 'M'
 
   return (
@@ -217,15 +238,18 @@ export default function NodePanel({
           </button>
           {pop === 'library' && (
             <div className="npx-popover npx-library-pop">
-              <div className="npx-pop-head"><strong>提示词库</strong></div>
-              {PROMPT_TEMPLATES.map(t => (
-                <button key={t} className="npx-model-row"
-                  onClick={() => {
-                    patchPrompt(promptValue ? promptValue.replace(/。?$/, '。') + t : t)
-                    setPop(''); promptRef.current?.focus()
-                  }}>
-                  <span className="npx-template-text">{t}</span>
-                </button>
+              {PROMPT_GROUPS.map(([group, items]) => (
+                <section key={group} className="npx-library-group">
+                  <h3>{group}</h3>
+                  <div className="npx-library-chips">
+                    {items.map(t => (
+                      <button key={t} onClick={() => {
+                        patchPrompt(promptValue ? promptValue.replace(/[。\s]+$/, '') + '，' + t + '。' : t + '。')
+                        setPop(''); promptRef.current?.focus()
+                      }}>{t}</button>
+                    ))}
+                  </div>
+                </section>
               ))}
             </div>
           )}
@@ -286,8 +310,7 @@ export default function NodePanel({
             </button>
             {pop === 'params' && (
               <div className="npx-popover npx-params-pop">
-                <div className="npx-pop-head"><strong>{NODE_LABEL[node.type]}参数</strong>
-                  <button className="npx-pop-link" onClick={() => setPop('')}>完成</button></div>
+                <div className="npx-pop-head npx-params-title"><strong>{node.type === 'image' ? '图像设置' : node.type === 'video' ? '视频设置' : node.type === 'audio' ? '音频设置' : node.type === 'storyboard' ? '分镜设置' : '文本设置'}</strong></div>
                 {node.type === 'text' && (<>
                   <div className="npx-param-row"><span className="npx-param-label">推理</span>
                     <div className="npx-seg">{['自动','低','中','高','极高'].map(q => (
@@ -304,43 +327,39 @@ export default function NodePanel({
                   <div className="npx-param-row"><span className="npx-param-label">分辨率</span>
                     <div className="npx-seg">{['自动','1K','2K','4K'].map(r => (
                       <button key={r} className={resolution===r?'active':''} onClick={() => patch({resolution:r})}>{r}</button>))}</div></div>
-                  <div className="npx-param-row"><span className="npx-param-label">画幅</span>
-                    <div className="npx-seg">{ASPECTS.map(a => (
-                      <button key={a} className={node.aspect===a?'active':''} onClick={() => patch({aspect:a})}>{a}</button>))}</div></div>
-                  <div className="npx-param-row"><span className="npx-param-label">数量</span>
+                  <div className="npx-param-row"><span className="npx-param-label">宽高比</span>
+                    <div className="npx-seg npx-aspect-seg">{ASPECTS.map(a => (
+                      <button key={a} className={node.aspect===a?'active':''} onClick={() => patch({aspect:a})}><span className={'npx-aspect-tile ratio-' + a.replace(':','-')} /><span>{a}</span></button>))}</div></div>
+                  <div className="npx-param-row"><span className="npx-param-label">生成张数</span>
                     <div className="npx-seg">{[1,2,3,4,6,8].map(q => (
-                      <button key={q} className={qty===q?'active':''} onClick={() => patch({qty:q})}>{q}</button>))}</div>
-                    <span className="npx-param-hint">一次生成 {qty} 个 Take</span></div>
-                  <div className="npx-param-row"><span className="npx-param-label">透明背景</span>
-                    <button className={'npx-switch'+(node.transparent?' on':'')} role="switch" aria-checked={!!node.transparent}
-                      onClick={() => patch({transparent:!node.transparent})}><span/></button>
-                    <span className="npx-param-hint">{node.transparent?'已开启，生成带透明通道':'关闭'}</span></div>
+                      <button key={q} className={qty===q?'active':''} onClick={() => patch({qty:q})}>{q} 张</button>))}</div></div>
+                  <div className="npx-param-row npx-transparent-row"><span className="npx-param-label">透明背景</span>
+                    <span className="npx-param-hint">开启后生成无背景的透明图像（仅部分模型可用）</span>
+                    <button className={'npx-switch'+(node.transparent?' on':'')} role="switch" aria-checked={!!node.transparent} aria-label="透明背景"
+                      onClick={() => patch({transparent:!node.transparent})}><span/></button></div>
                 </>)}
                 {node.type === 'storyboard' && (<>
                   <div className="npx-param-row"><span className="npx-param-label">景别</span>
                     <div className="npx-seg">{SHOTS.map(sh => (
                       <button key={sh} className={node.shot===sh?'active':''} onClick={() => patch({shot:sh})}>{sh}</button>))}</div></div>
-                  <div className="npx-param-row"><span className="npx-param-label">画幅</span>
-                    <div className="npx-seg">{ASPECTS.map(a => (
-                      <button key={a} className={node.aspect===a?'active':''} onClick={() => patch({aspect:a})}>{a}</button>))}</div></div>
+                  <div className="npx-param-row"><span className="npx-param-label">宽高比</span>
+                    <div className="npx-seg npx-aspect-seg">{ASPECTS.map(a => (
+                      <button key={a} className={node.aspect===a?'active':''} onClick={() => patch({aspect:a})}><span className={'npx-aspect-tile ratio-' + a.replace(':','-')} /><span>{a}</span></button>))}</div></div>
                   <div className="npx-param-row"><span className="npx-param-label">时长</span>
                     <div className="npx-seg">{[3,4,5,8,10,15].map(d => (
-                      <button key={d} className={node.duration===d?'active':''} onClick={() => patch({duration:d})}>{d}s</button>))}</div></div>
+                      <button key={d} className={node.duration===d?'active':''} onClick={() => patch({duration:d})}>{d} 秒</button>))}</div></div>
                 </>)}
                 {node.type === 'video' && (<>
                   <div className="npx-param-row"><span className="npx-param-label">分辨率</span>
-                    <div className="npx-seg">{['480p','720p','1080p','4K'].map(r => (
+                    <div className="npx-seg">{['480p','720p','1080p'].map(r => (
                       <button key={r} className={resolution===r?'active':''} onClick={() => patch({resolution:r})}>{r}</button>))}</div></div>
-                  <div className="npx-param-row"><span className="npx-param-label">画幅</span>
-                    <div className="npx-seg">{ASPECTS.map(a => (
-                      <button key={a} className={node.aspect===a?'active':''} onClick={() => patch({aspect:a})}>{a}</button>))}</div></div>
+                  <div className="npx-param-row"><span className="npx-param-label">宽高比</span>
+                    <div className="npx-seg npx-aspect-seg">{ASPECTS.map(a => (
+                      <button key={a} className={node.aspect===a?'active':''} onClick={() => patch({aspect:a})}><span className={'npx-aspect-tile ratio-' + a.replace(':','-')} /><span>{a}</span></button>))}</div></div>
                   <div className="npx-param-row"><span className="npx-param-label">时长</span>
                     <div className="npx-seg">{[3,5,8,10,15].map(d => (
-                      <button key={d} className={node.duration===d?'active':''} onClick={() => patch({duration:d})}>{d}秒</button>))}</div>
-                    <span className="npx-param-hint">一次生成 {qty} 个 Take</span></div>
-                  <div className="npx-param-row"><span className="npx-param-label">数量</span>
-                    <div className="npx-seg">{[1,2,3,4].map(q => (
-                      <button key={q} className={qty===q?'active':''} onClick={() => patch({qty:q})}>{q}</button>))}</div></div>
+                      <button key={d} className={node.duration===d?'active':''} onClick={() => patch({duration:d})}>{d} 秒</button>))}</div>
+</div>
                 </>)}
                 {node.type === 'audio' && (<>
                   <div className="npx-param-row"><span className="npx-param-label">音色</span>
@@ -351,11 +370,7 @@ export default function NodePanel({
                       <button key={v} className={speed===v?'active':''} onClick={() => patch({speed:v})}>{v}</button>))}</div></div>
                   <div className="npx-param-row"><span className="npx-param-label">时长</span>
                     <div className="npx-seg">{[5,10,15,30,60].map(d => (
-                      <button key={d} className={node.duration===d?'active':''} onClick={() => patch({duration:d})}>{d}秒</button>))}</div></div>
-                  <div className="npx-param-row"><span className="npx-param-label">数量</span>
-                    <div className="npx-seg">{[1,2,3,4].map(q => (
-                      <button key={q} className={qty===q?'active':''} onClick={() => patch({qty:q})}>{q}</button>))}</div>
-                    <span className="npx-param-hint">一次生成 {qty} 个 Take · MP3</span></div>
+                      <button key={d} className={node.duration===d?'active':''} onClick={() => patch({duration:d})}>{d} 秒</button>))}</div></div>
                 </>)}
               </div>
             )}
@@ -405,94 +420,126 @@ export default function NodePanel({
         </div>
       )}
 
-      {/* advanced drawer */}
+      {/* advanced: single-column cards exactly as Muse reference */}
       {advanced && (
         <div className="npx-advanced">
-          <div className="npx-adv-grid">
-            <label className="npx-field">
-              <span>标题</span>
-              <input value={node.title} onChange={e => patch({ title: e.target.value })} />
-            </label>
-            <label className="npx-field">
-              <span>渠道选择（{KIND_LABEL[kind]}）</span>
-              <select value={node.providerId + '|' + node.model}
-                onChange={e => {
+          <div className="npx-adv-head">
+            <strong>高级属性 · {NODE_LABEL[node.type]}节点</strong>
+            <span className="npx-adv-status">{STATUS_LABEL[node.status]}</span>
+            <button className="npx-adv-collapse" onClick={() => setAdvanced(false)}>收起 <span>⌄</span></button>
+          </div>
+          <label className="npx-adv-title-field"><span>标题</span>
+            <input value={node.title} onChange={e => patch({ title: e.target.value })} />
+          </label>
+          <div className="npx-adv-meta">上游 {upstream.length} 个 · 下游 {downstreamCount} 个 · {paramsLabel.replaceAll(' · ', ' · ')}</div>
+
+          {!nonGenerative && (
+            <section className="npx-adv-card">
+              <h3>模型渠道（{KIND_LABEL[kind]}）</h3>
+              <label className="npx-adv-subfield"><span>供应商 + 模型</span>
+                <select value={node.providerId + '|' + node.model} onChange={e => {
                   const i = e.target.value.indexOf('|')
                   patch({ providerId: e.target.value.slice(0, i), model: e.target.value.slice(i + 1) })
                 }}>
-                {providers.flatMap(p => p.models
-                  .filter(m => m.kind === kind)
-                  .map(m => (
+                  {providers.flatMap(p => p.models.filter(m => m.kind === kind).map(m => (
                     <option key={p.id + m.name} value={p.id + '|' + m.name}>
-                      {p.name} / {m.name}{defaultKey === p.id + '|' + m.name ? '（默认）' : ''}
+                      {p.name} · {m.name}{defaultKey === p.id + '|' + m.name ? '（默认）' : ''}{p.id === 'muse-validation' ? '（验证样例）' : ''}
                     </option>
                   )))}
-              </select>
-            </label>
+                </select>
+              </label>
+              <p>{provider?.id === 'muse-validation'
+                ? `当前走 ${provider.name} · ${node.model}（免密钥）：任务经队列排队 → 生成中 → 完成，产出明确标注的验证样例；真实供应商接入后替换此通道。`
+                : `当前选择 ${provider?.name ?? node.providerId} · ${node.model}；生成仍走验证通道，不调用真实供应商。`}</p>
+              <button className="npx-adv-wide-btn" onClick={() => onOpenProviders?.()}>⚙ 渠道与供应商设置</button>
+            </section>
+          )}
 
-            <div className="npx-field">
-              <span>局部编辑标注（注入提示词）</span>
-              {node.annotations.map((a, i) => (
-                <div key={i} className="npx-adv-row">
-                  <span className="npx-pin">📍</span>
-                  <span className="npx-adv-row-text">{a}</span>
-                  <button className="npx-row-del" title="删除标注"
-                    onClick={() => patch({ annotations: node.annotations.filter((_, j) => j !== i) })}>×</button>
+          {!nonGenerative && (
+            <section className="npx-adv-card">
+              <h3>参考图 @图 编排 <small>点序号插入提示词，箭头调序，× 移除</small></h3>
+              {imageRefs.length ? imageRefs.map(({ edge, node: u }, i) => (
+                <div key={edge.id} className="npx-ref-order-row">
+                  <button className="npx-ref-index" title="插入提示词" onClick={() => patchPrompt((promptValue ? promptValue + ' ' : '') + `@图${i + 1}`)}>@图{i + 1}</button>
+                  <span>{u.title}</span>
+                  <button aria-label="上移参考图" disabled={i === 0} onClick={() => moveRef(edge.id, -1)}>↑</button>
+                  <button aria-label="下移参考图" disabled={i === imageRefs.length - 1} onClick={() => moveRef(edge.id, 1)}>↓</button>
+                  <button aria-label="移除参考图" onClick={() => removeRef(edge.id)}>×</button>
                 </div>
-              ))}
-              <div className="npx-inline-form">
-                <input ref={annotationRef} value={annotation} placeholder="添加标注，如：人物不看镜头"
-                  onChange={e => setAnnotation(e.target.value)}
-                  onKeyDown={e => {
-                    if (e.key === 'Enter' && annotation.trim()) {
-                      patch({ annotations: [...node.annotations, annotation.trim()] })
-                      setAnnotation('')
-                    }
-                  }} />
-                <button className="npx-small-btn" disabled={!annotation.trim()}
-                  onClick={() => {
-                    patch({ annotations: [...node.annotations, annotation.trim()] })
-                    setAnnotation('')
-                  }}>添加</button>
-              </div>
-            </div>
+              )) : <p>还没有参考图。把上游图片/视频节点连到本节点，会按连线顺序标为 @图1、@图2，可在提示词里引用。</p>}
+              <button className="npx-adv-wide-btn" onClick={() => setPop('refs')}>＋ 添加参考图（连线方式）</button>
+            </section>
+          )}
 
-            <div className="npx-field">
-              <span>Take 星选{node.takes.length ? `（${node.takes.length}）` : ''}</span>
-              {node.takes.length ? (
+          <section className="npx-adv-card">
+            <h3>实际生效提示词（便签、参考图与标注已注入）</h3>
+            <p className="npx-effective">{effectivePrompt || '暂无提示词。'}</p>
+          </section>
+
+          {(node.type === 'image' || node.type === 'video' || node.type === 'storyboard') && (
+            <section className="npx-adv-card">
+              <h3>◎ 画面标注 <small>在预览上落钉，标注注入提示词</small></h3>
+              <button className="npx-adv-wide-btn" onClick={() => annotationRef.current?.focus()}>◎ 开始标注画面</button>
+              {node.annotations.length ? node.annotations.map((a, i) => (
+                <div key={i} className="npx-annotation-row">
+                  <span className="npx-pin">{i + 1}</span>
+                  <input value={a} aria-label={`标注 ${i + 1}`} onChange={e => patch({ annotations: node.annotations.map((x, j) => j === i ? e.target.value : x) })} />
+                  <button aria-label="删除标注" onClick={() => patch({ annotations: node.annotations.filter((_, j) => j !== i) })}>×</button>
+                </div>
+              )) : <p>还没有标注。适合圈出要改的位置：如「这里加一盏暖灯」「人物往左移」。</p>}
+              <div className="npx-inline-form">
+                <input ref={annotationRef} value={annotation} placeholder="添加标注说明…"
+                  onChange={e => setAnnotation(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter' && annotation.trim()) { patch({ annotations: [...node.annotations, annotation.trim()] }); setAnnotation('') } }} />
+                <button className="npx-small-btn" disabled={!annotation.trim()} onClick={() => { patch({ annotations: [...node.annotations, annotation.trim()] }); setAnnotation('') }}>添加</button>
+              </div>
+            </section>
+          )}
+
+          {node.type === 'video' && (
+            <section className="npx-adv-card">
+              <h3>首尾帧</h3>
+              {(['firstFrameId', 'lastFrameId'] as const).map((key, i) => (
+                <label key={key} className="npx-adv-subfield"><span>{i === 0 ? '首帧' : '尾帧'}</span>
+                  <select value={node[key] ?? ''} onChange={e => patch({ [key]: e.target.value })}>
+                    <option value="">未设置</option>
+                    {project.nodes.filter(n => n.type === 'image').map(n => <option key={n.id} value={n.id}>{n.title}</option>)}
+                  </select>
+                </label>
+              ))}
+            </section>
+          )}
+
+          {!nonGenerative && (
+            <section className="npx-adv-card">
+              <h3>Take 候选对比 · 版本历史（{node.takes.length}） <small>星标采用版即节点输出</small></h3>
+              {node.takes.length ? <>
                 <div className="npx-take-row">
                   {node.takes.map(t => (
-                    <button key={t.id}
-                      className={'npx-take' + (t.id === node.starTakeId ? ' starred' : '')}
+                    <button key={t.id} className={'npx-take' + (t.id === node.starTakeId ? ' starred' : '')}
                       style={{ background: `linear-gradient(150deg,hsl(${t.hue} 48% 36%),hsl(${t.hue + 44} 50% 18%))` }}
-                      title={t.label + ' · ' + new Date(t.createdAt).toLocaleTimeString('zh-CN')}
-                      onClick={() => patch({ starTakeId: t.id })}>
-                      <span className="npx-take-star">{t.id === node.starTakeId ? '★' : '☆'}</span>
+                      title={t.label} onClick={() => patch({ starTakeId: t.id })}>
+                      <span className="npx-take-star">{t.id === node.starTakeId ? '★ 已采用' : '☆ 采用'}</span>
                       <span className="npx-take-label">{t.label}</span>
                     </button>
                   ))}
                 </div>
-              ) : <div className="npx-adv-empty">尚未生成，点白色生成键产出 Take 后在此星选</div>}
-            </div>
+                {node.versions.length > 0 && <div className="npx-version-list">{[...node.versions].reverse().map((v, i) => <div key={i} className="npx-adv-row"><span className="npx-version-dot" /><span className="npx-adv-row-text">{v}</span></div>)}</div>}
+              </> : <>
+                <p>还没有输出：生成后这里会出现 3 个 Take 候选，星选一个作为采用版，下游按采用版继续。</p>
+                <button className="npx-adv-wide-btn primary" disabled={generating} onClick={() => onGenerate(qty)}>立即生成 Take 候选</button>
+              </>}
+            </section>
+          )}
 
-            <div className="npx-field npx-field-wide">
-              <span>版本历史</span>
-              {node.versions.length ? (
-                <div className="npx-version-list">
-                  {[...node.versions].reverse().map((v, i) => (
-                    <div key={i} className="npx-adv-row">
-                      <span className="npx-version-dot" />
-                      <span className="npx-adv-row-text">{v}</span>
-                    </div>
-                  ))}
-                </div>
-              ) : <div className="npx-adv-empty">暂无版本记录，生成后自动留痕</div>}
-            </div>
-          </div>
-
+          {(node.type === 'image' || node.type === 'video') && (
+            <button className="npx-adv-wide-btn" disabled={!node.takes.length} onClick={convertToRef}>
+              {node.takes.length ? '转为参考图节点' : '转为参考图节点（生成后可用）'}
+            </button>
+          )}
+          {nonGenerative && <section className="npx-adv-card"><p>{node.type === 'sticky' ? '便签连到下游后实时注入提示词，不调用模型。' : '组节点用于框选组织，不调用模型。'}</p></section>}
           <div className="npx-adv-actions">
             <button className="npx-small-btn" onClick={onDuplicate}>复制节点</button>
-            <span className="npx-spacer" />
             <button className="npx-small-btn danger" onClick={onDelete}>删除节点</button>
           </div>
         </div>

@@ -11,6 +11,7 @@ export interface CNode {
   imageUrl?: string
   quality?: string; resolution?: string; qty?: number; transparent?: boolean
   reasoning?: string; voice?: string; speed?: string
+  firstFrameId?: string; lastFrameId?: string
   status: 'idle' | 'queued' | 'generating' | 'done' | 'failed'
 }
 export interface CEdge { id: string; from: string; to: string }

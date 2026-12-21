@@ -371,3 +371,22 @@
 .cvx-ntb-btn:hover{background:#1a1c20}
 .cvx-ntb-btn.danger{color:#f9a8d4}
 .cvx-port::after{content:"";position:absolute;inset:-10px;border-radius:50%}
+
+/* ===== 2026-12-21 Muse reference: icon-only dock + zoom capsule ===== */
+.cvx-zoom{left:16px;bottom:16px;height:54px;gap:8px;padding:6px 14px;border-radius:999px;background:rgba(19,20,23,.94);border:1px solid rgba(255,255,255,.09);box-shadow:0 18px 44px rgba(0,0,0,.55);backdrop-filter:blur(16px)}
+.cvx-zoom button{width:34px;height:38px;color:#d8d8de}
+.cvx-zoom button.on{background:rgba(255,255,255,.1);color:#fff}
+.cvx-zoom-slider{width:92px;accent-color:#f4f4f5;cursor:pointer}
+.cvx-zoom .cvx-zoom-pct{min-width:42px;font-size:14px;font-weight:600;color:#f4f4f5}
+.cvx-shortcuts{position:absolute;left:0;bottom:calc(100% + 10px);width:230px;display:flex;flex-direction:column;gap:6px;padding:14px;border-radius:14px;background:#17181c;border:1px solid rgba(255,255,255,.1);box-shadow:0 24px 56px rgba(0,0,0,.65);color:#a1a1aa;font-size:12.5px}
+.cvx-shortcuts strong{color:#f4f4f5;font-size:13px;margin-bottom:2px}
+.cvx-dock{left:auto;right:16px;bottom:16px;transform:none;height:54px;align-items:center;gap:4px;padding:5px 10px;border-radius:999px;background:rgba(19,20,23,.94);border:1px solid rgba(255,255,255,.09);box-shadow:0 18px 44px rgba(0,0,0,.55);backdrop-filter:blur(16px)}
+.cvx-dock-btn{min-width:40px;width:40px;height:42px;padding:0;border-radius:50%;display:grid;place-items:center;color:#d8d8de}
+.cvx-dock-btn small{display:none}
+.cvx-dock-btn:hover:not(:disabled){background:rgba(255,255,255,.09);transform:none}
+.cvx-dock-btn.cvx-hand.selected{background:#f4f4f5;color:#111114}
+.cvx-dock-btn.danger{color:#fb7185}
+.cvx-dock-btn.assets{color:#7dd3fc}
+.cvx-dock-sep{height:26px;margin:0 5px;background:rgba(255,255,255,.13)}
+.cvx-minimap{bottom:82px}
+@media(max-width:900px){.cvx-dock{right:8px;max-width:calc(100% - 16px);overflow-x:auto}.cvx-zoom{display:none}}

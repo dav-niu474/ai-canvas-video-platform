@@ -11,6 +11,7 @@ export interface CanvasProps {
   onSelect: (id: string) => void
   onChange: (p: Project) => void
   onNodeToolbar?: (action: 'local' | 'ref' | 'copy' | 'info' | 'delete', n: CNode) => void
+  onOpenAssets?: () => void
 }
 
 const NODE_W = 232
@@ -22,13 +23,13 @@ const TYPE_COLOR: Record<NodeType, string> = {
   audio: '#2dd4bf', sticky: '#fbbf24', group: '#94a3b8',
 }
 const TYPE_ICON: Record<NodeType, string> = {
-  text: 'M7 3h7l4 4v14H7z M14 3v4h4 M10 12h5M10 16h5',
+  text: 'M5 5h14M12 5v14',
   storyboard: 'M4 6h16v12H4z M4 10h16M8.5 6L10 10M13.5 6L15 10M18.5 6L20 10',
   image: 'M4 5h16v14H4z M4 16l5-5 3 3 3-3 5 5 M9 9h.01',
   video: 'M4 6h13v12H4z M17 10l3-2v8l-3-2 M8.5 9.5l4 2.5-4 2.5z',
   audio: 'M5 10v4M9 7v10M13 4v16M17 8v8M21 11v2',
   sticky: 'M6 3h12v12l-4 4H6z M14 19v-4h4 M9 8h6M9 12h4',
-  group: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  group: 'M9 4L7 20M17 4l-2 16M4 9h17M3 15h17',
 }
 const UI_ICON = {
   undo: 'M9 14L4 9l5-5 M4 9h9a7 7 0 0 1 0 14h-3',
@@ -37,6 +38,13 @@ const UI_ICON = {
   fit: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
   plus: 'M12 5v14M5 12h14',
   minus: 'M5 12h14',
+  hand: 'M8 12V5.5a1.5 1.5 0 0 1 3 0V11m0-6.5v-1a1.5 1.5 0 0 1 3 0V11m0-6a1.5 1.5 0 0 1 3 0v7m0-4a1.5 1.5 0 0 1 3 0v4a7 7 0 0 1-7 7h-1.2a7 7 0 0 1-5.6-2.8L4 13.6a1.6 1.6 0 0 1 2.6-1.7L8 13.5',
+  target: 'M12 3v3m0 12v3M3 12h3m12 0h3M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z',
+  upload: 'M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 16v4h16v-4',
+  organize: 'M6 5h4v4H6zM14 5h4v4h-4zM10 15h4v4h-4zM8 9v3h4m4-3v3h-4m0 3v0',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6',
+  library: 'M5 4v16M9 4v16M13.5 5l4.8 14.4M5 4h4M5 20h4M9 4h3M9 20h3',
+  keyboard: 'M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10',
 }
 function Icon({ d, size = 17 }: { d: string; size?: number }) {
   return (
@@ -54,7 +62,7 @@ const STATUS_LABEL: Record<CNode['status'], string> = {
   idle: '待生成', queued: '排队中', generating: '生成中', done: '已生成', failed: '生成失败',
 }
 
-export default function Canvas({ project, defaults, selectedId, onSelect, onChange, onNodeToolbar }: CanvasProps) {
+export default function Canvas({ project, defaults, selectedId, onSelect, onChange, onNodeToolbar, onOpenAssets }: CanvasProps) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const [vp, setVp] = useState<Vp>({ x: 48, y: 36, k: 0.82 })
   const [multi, setMulti] = useState<Set<string>>(new Set())
@@ -65,6 +73,9 @@ export default function Canvas({ project, defaults, selectedId, onSelect, onChan
   const [quick, setQuick] = useState<{ sx: number; sy: number; wx: number; wy: number } | null>(null)
   const [linkDraft, setLinkDraft] = useState<{ fromId: string; dir: 'out' | 'in'; pos: Pt; hoverId: string } | null>(null)
   const [selEdge, setSelEdge] = useState('')
+  const [handTool, setHandTool] = useState(true)
+  const [showShortcuts, setShowShortcuts] = useState(false)
+  const uploadRef = useRef<HTMLInputElement>(null)
 
   const projectRef = useRef(project); projectRef.current = project
   const defaultsRef = useRef(defaults); defaultsRef.current = defaults
@@ -378,6 +389,24 @@ export default function Canvas({ project, defaults, selectedId, onSelect, onChan
     return { d: `M${x1},${y1} C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}`, x1, y1, x2, y2 }
   }
 
+  const uploadImage = (file?: File) => {
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = () => {
+      const p = projectRef.current
+      const channel = channelFor(defaultsRef.current, 'image')
+      const n: CNode = {
+        id: uid(), type: 'image', title: file.name.replace(/\.[^.]+$/, '') || '上传图片',
+        x: 160 + (p.nodes.length % 5) * 36, y: 160 + (p.nodes.length % 4) * 36,
+        prompt: '', content: '', aspect: '16:9', duration: 5, providerId: channel.providerId,
+        model: channel.model, order: Math.max(-1, ...p.nodes.map(x => x.order)) + 1, shot: '中景',
+        takes: [], starTakeId: '', annotations: [], versions: [], status: 'done', imageUrl: String(reader.result),
+      }
+      commit({ ...p, nodes: [...p.nodes, n] }); onSelect(n.id)
+    }
+    reader.readAsDataURL(file)
+  }
+
   /* minimap geometry */
   const mm = useMemo(() => {
     const W = 176, H = 118, pad = 10
@@ -411,7 +440,7 @@ export default function Canvas({ project, defaults, selectedId, onSelect, onChan
   }
 
   const dotGap = 26 * vp.k
-  const dockTypes: NodeType[] = ['text', 'storyboard', 'image', 'video', 'audio', 'sticky', 'group']
+  const dockTypes: NodeType[] = ['text', 'storyboard', 'image', 'video', 'audio', 'group', 'sticky']
 
   return (
     <div ref={wrapRef} className="cvx-wrap"
@@ -562,18 +591,26 @@ export default function Canvas({ project, defaults, selectedId, onSelect, onChan
         </div>
       )}
 
-      {/* zoom capsule, bottom-left */}
+      {/* zoom capsule, bottom-left: fit / minus / slider / percent / plus / shortcuts */}
       <div className="cvx-ui cvx-zoom" onPointerDown={e => e.stopPropagation()}>
-        <button onClick={fit} title="适配视图"><Icon d={UI_ICON.fit} size={15} /></button>
-        <span className="cvx-zoom-sep" />
-        <button onClick={() => zoomCenter(0.8)} title="缩小"><Icon d={UI_ICON.minus} size={15} /></button>
+        <button onClick={fit} title="适配视图" aria-label="适配视图"><Icon d={UI_ICON.fit} size={17} /></button>
+        <button onClick={() => zoomCenter(0.85)} title="缩小" aria-label="缩小"><Icon d={UI_ICON.minus} size={17} /></button>
+        <input className="cvx-zoom-slider" type="range" min="10" max="300" value={Math.round(vp.k * 100)}
+          aria-label="画布缩放" onChange={e => zoomCenter((+e.target.value / 100) / vp.k)} />
         <button className="cvx-zoom-pct" title="恢复 100%"
           onClick={() => zoomCenter(1 / vp.k)}>{Math.round(vp.k * 100)}%</button>
-        <button onClick={() => zoomCenter(1.25)} title="放大"><Icon d={UI_ICON.plus} size={15} /></button>
+        <button onClick={() => zoomCenter(1.18)} title="放大" aria-label="放大"><Icon d={UI_ICON.plus} size={17} /></button>
+        <button className={showShortcuts ? 'on' : ''} title="快捷键" aria-label="快捷键"
+          onClick={() => setShowShortcuts(v => !v)}><Icon d={UI_ICON.keyboard} size={18} /></button>
+        {showShortcuts && (
+          <div className="cvx-shortcuts">
+            <strong>快捷键</strong><span>滚轮 / 双指：缩放</span><span>拖拽空白：平移</span>
+            <span>Shift + 拖拽：框选</span><span>⌘Z / ⇧⌘Z：撤销 / 重做</span><span>Delete：删除选中</span>
+          </div>
+        )}
       </div>
 
       {/* hint */}
-      <div className="cvx-ui cvx-hint">拖拽平移 · 滚轮缩放 · Shift+拖拽框选 · 双击空白添加</div>
 
       {/* minimap */}
       <div className="cvx-ui cvx-minimap" onPointerDown={minimapJump} title="小地图：点击定位">
@@ -598,27 +635,25 @@ export default function Canvas({ project, defaults, selectedId, onSelect, onChan
         </svg>
       </div>
 
-      {/* bottom dock */}
+      {/* bottom dock: icon-only, hand selected white circle */}
       <div className="cvx-ui cvx-dock" onPointerDown={e => e.stopPropagation()}>
+        <button className={'cvx-dock-btn cvx-hand' + (handTool ? ' selected' : '')} title="手型工具（拖拽平移）"
+          aria-label="手型工具" onClick={() => setHandTool(true)}><Icon d={UI_ICON.hand} size={21} /></button>
+        <button className="cvx-dock-btn" title="撤销 (⌘Z)" aria-label="撤销" disabled={!history.length} onClick={undo}><Icon d={UI_ICON.undo} size={20} /></button>
+        <button className="cvx-dock-btn" title="重做 (⇧⌘Z)" aria-label="重做" disabled={!future.length} onClick={redo}><Icon d={UI_ICON.redo} size={20} /></button>
+        <button className="cvx-dock-btn" title="定位 / 适配全部节点" aria-label="定位全部节点" onClick={fit}><Icon d={UI_ICON.target} size={20} /></button>
+        <button className="cvx-dock-btn" title="上传图片" aria-label="上传图片" onClick={() => uploadRef.current?.click()}><Icon d={UI_ICON.upload} size={20} /></button>
+        <input ref={uploadRef} type="file" accept="image/*" hidden onChange={e => { uploadImage(e.target.files?.[0]); e.target.value = '' }} />
+        <span className="cvx-dock-sep" />
         {dockTypes.map(t => (
-          <button key={t} className="cvx-dock-btn" title={'添加' + NODE_LABEL[t] + '节点'} onClick={() => addNode(t)}>
-            <span style={{ color: TYPE_COLOR[t] }}><Icon d={TYPE_ICON[t]} size={19} /></span>
-            <small>{NODE_LABEL[t]}</small>
+          <button key={t} className="cvx-dock-btn" title={'添加' + NODE_LABEL[t] + '节点'} aria-label={'添加' + NODE_LABEL[t] + '节点'} onClick={() => addNode(t)}>
+            <span style={{ color: TYPE_COLOR[t] }}><Icon d={TYPE_ICON[t]} size={21} /></span>
           </button>
         ))}
         <span className="cvx-dock-sep" />
-        <button className="cvx-dock-btn" title="撤销 (⌘Z)" disabled={!history.length} onClick={undo}>
-          <Icon d={UI_ICON.undo} size={18} /><small>撤销</small>
-        </button>
-        <button className="cvx-dock-btn" title="重做 (⇧⌘Z)" disabled={!future.length} onClick={redo}>
-          <Icon d={UI_ICON.redo} size={18} /><small>重做</small>
-        </button>
-        <button className="cvx-dock-btn" title="自动整理布局" onClick={tidy}>
-          <Icon d={UI_ICON.tidy} size={18} /><small>整理</small>
-        </button>
-        <button className="cvx-dock-btn" title="适配视图" onClick={fit}>
-          <Icon d={UI_ICON.fit} size={18} /><small>适配</small>
-        </button>
+        <button className="cvx-dock-btn" title="自动整理布局" aria-label="自动整理布局" onClick={tidy}><Icon d={UI_ICON.organize} size={20} /></button>
+        <button className="cvx-dock-btn danger" title="删除选中" aria-label="删除选中" disabled={!selectedId && !multi.size && !selEdge} onClick={deleteSelection}><Icon d={UI_ICON.trash} size={20} /></button>
+        <button className="cvx-dock-btn assets" title="素材库" aria-label="素材库" onClick={() => onOpenAssets?.()}><Icon d={UI_ICON.library} size={21} /></button>
       </div>
 
       {multi.size > 1 && (
