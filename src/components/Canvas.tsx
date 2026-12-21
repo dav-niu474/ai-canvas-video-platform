@@ -15,7 +15,7 @@ export interface CanvasProps {
 
 const NODE_W = 300
 const NODE_H: Record<NodeType, number> = {
-  text: 178, storyboard: 248, image: 240, video: 240, audio: 198, sticky: 178, group: 178,
+  text: 164, storyboard: 226, image: 218, video: 218, audio: 182, sticky: 164, group: 164,
 }
 const TYPE_COLOR: Record<NodeType, string> = {
   text: '#60a5fa', storyboard: '#f59e0b', image: '#34d399', video: '#a78bfa',

@@ -169,8 +169,8 @@ export default function ProviderModal({ providers, defaults, onClose, onChange }
       <div className="pm" role="dialog" aria-label="模型供应商" onClick={e => e.stopPropagation()}>
         <header className="pm-head">
           <div>
-            <h2>模型供应商</h2>
-            <p>按供应商名称管理渠道；文本 / 图片 / 视频 / 音频各设一个默认渠道。当前版本生成始终走本地验证通道，不会调用任何供应商接口；填入的密钥以明文保存在本机浏览器 localStorage，界面不回显明文，请勿在共享设备上保存。</p>
+            <h2>设置 · 模型供应商</h2>
+            <p>按供应商名称列渠道，文本 / 图片 / 视频 / 音频各设一个默认。当前生成走验证通道，不调用供应商；密钥仅存本机、不回显。</p>
           </div>
           <button className="pm-close" onClick={onClose} aria-label="关闭">✕</button>
         </header>
@@ -288,6 +288,34 @@ export default function ProviderModal({ providers, defaults, onClose, onChange }
                 </label>
               </div>
 
+            <div className="pm-presets">
+              <div className="pm-presets-head">
+                <h4>预置供应商</h4>
+                <span>{PRESET_PROVIDERS.length} 家按名称列出 · 一键使用仅加入渠道列表，不覆盖默认；设为默认请在模型行单独操作</span>
+              </div>
+              <div className="pm-preset-wall">
+                {PRESET_PROVIDERS.map(p => {
+                  const existing = all.find(x => x.id === p.id || x.name === p.name)
+                  const kinds = [...new Set(p.models.map(m => m.kind))]
+                  return (
+                    <div key={p.id} className={`pm-preset ${existing?.id === sel.id ? 'active' : ''}`}>
+                      <div className="pm-preset-top">
+                        <strong>{p.name}</strong>
+                        {existing && <span className={`pm-dot ${existing.apiKey ? 'ready' : 'idle'}`} />}
+                      </div>
+                      <small>{hostOf(p.baseUrl)}</small>
+                      <div className="pm-preset-tags">
+                        {kinds.map(k => <span key={k} className={`pm-kind kind-${k}`}>{KIND_LABEL[k]}</span>)}
+                        <span className="pm-preset-count">{p.models.length} 模型</span>
+                      </div>
+                      <button onClick={() => usePreset(p)}>
+                        {existing ? '已添加 · 查看' : '一键添加'}
+                      </button>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
               <div className="pm-models-head">
                 <h4>模型与能力</h4>
                 <span>{sel.models.length} 个模型 · 点「设为默认」切换对应类型的默认渠道</span>
@@ -322,34 +350,6 @@ export default function ProviderModal({ providers, defaults, onClose, onChange }
               )}
             </div>
 
-            <div className="pm-presets">
-              <div className="pm-presets-head">
-                <h4>预置供应商</h4>
-                <span>{PRESET_PROVIDERS.length} 家按名称列出 · 一键使用仅加入渠道列表，不覆盖默认；设为默认请在模型行单独操作</span>
-              </div>
-              <div className="pm-preset-wall">
-                {PRESET_PROVIDERS.map(p => {
-                  const existing = all.find(x => x.id === p.id || x.name === p.name)
-                  const kinds = [...new Set(p.models.map(m => m.kind))]
-                  return (
-                    <div key={p.id} className={`pm-preset ${existing?.id === sel.id ? 'active' : ''}`}>
-                      <div className="pm-preset-top">
-                        <strong>{p.name}</strong>
-                        {existing && <span className={`pm-dot ${existing.apiKey ? 'ready' : 'idle'}`} />}
-                      </div>
-                      <small>{hostOf(p.baseUrl)}</small>
-                      <div className="pm-preset-tags">
-                        {kinds.map(k => <span key={k} className={`pm-kind kind-${k}`}>{KIND_LABEL[k]}</span>)}
-                        <span className="pm-preset-count">{p.models.length} 模型</span>
-                      </div>
-                      <button onClick={() => usePreset(p)}>
-                        {existing ? '已添加 · 查看' : '一键添加'}
-                      </button>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
           </section>
         </div>
 
