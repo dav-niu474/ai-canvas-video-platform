@@ -1,49 +1,299 @@
-/* Home — 原版简洁形态：左栏导航/历史 + 问候 + 创作框 + 画布列表 + 素材 */
-.hm{display:flex;height:100%;min-height:0;background:#0a0a0e;color:#f2f2f5;font:14px/1.55 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
-.hm-side{width:212px;flex:none;border-right:1px solid rgba(255,255,255,.08);padding:18px 14px;display:flex;flex-direction:column;gap:20px;overflow-y:auto;background:rgba(255,255,255,.012)}
-.hm-brand{display:flex;align-items:center;gap:8px;font-size:13.5px}
-.hm-nav{display:flex;flex-direction:column;gap:2px}
-.hm-nav button{display:flex;align-items:center;gap:10px;border:none;background:transparent;color:#c9c9d2;font:inherit;font-size:13.5px;text-align:left;padding:8px 10px;border-radius:9px;cursor:pointer}
-.hm-nav button:hover{background:rgba(255,255,255,.06);color:#fff}
-.hm-nav button.active{color:#fff}
-.hm-side-sec p{color:#6d6d78;font-size:12.5px;margin:8px 10px}
-.hm-side-head{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#9a9aa6;padding:0 10px}
-.hm-side-head em{margin-left:auto;font-style:normal;color:#6d6d78}
-.hm-side-head button{border:none;background:none;color:#9a9aa6;cursor:pointer;font-size:14px;padding:0}
-.hm-hist{display:flex;align-items:center;gap:6px;padding:7px 10px;border-radius:8px;cursor:pointer;font-size:13px;color:#d8d8e0}
-.hm-hist:hover{background:rgba(255,255,255,.06)}
-.hm-hist span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.hm-hist button{border:none;background:none;color:#77777f;cursor:pointer;font-size:12px;padding:2px}
-.hm-hist button.danger{color:#fb7185;font-size:11.5px}
-.hm-main{flex:1;min-width:0;overflow-y:auto;padding:64px 40px 48px;background-image:radial-gradient(rgba(255,255,255,.13) 1px,transparent 1px);background-size:22px 22px}
-.hm-greet{text-align:center;font-size:34px;font-weight:700;margin:0}
-.hm-greet em{font-style:normal;color:#8b7cf6}
-.hm-toggle{display:flex;justify-content:center;gap:4px;width:fit-content;margin:26px auto 0;padding:4px;border:1px solid rgba(255,255,255,.12);border-radius:999px;background:rgba(20,20,26,.8)}
-.hm-toggle button{border:none;background:transparent;color:#9a9aa6;font:inherit;font-size:13.5px;padding:7px 34px;border-radius:999px;cursor:pointer}
-.hm-toggle button.active{background:#f2f2f5;color:#111;font-weight:600}
-.hm-compose{max-width:880px;margin:26px auto 0;background:rgba(24,24,32,.92);border:1px solid rgba(255,255,255,.11);border-radius:20px;padding:18px 20px 14px;box-shadow:0 24px 60px rgba(0,0,0,.5)}
-.hm-compose-plus{width:44px;height:52px;border:1px dashed rgba(255,255,255,.25);border-radius:10px;background:rgba(255,255,255,.04);color:#c9c9d2;font-size:18px;cursor:pointer;transform:rotate(-3deg)}
-.hm-compose textarea{display:block;width:100%;box-sizing:border-box;margin-top:14px;resize:none;outline:none;border:none;background:transparent;color:#f2f2f5;font:inherit;font-size:15px;line-height:1.6}
-.hm-compose textarea::placeholder{color:#7c7c88}
-.hm-compose-bar{display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap}
-.hm-kinds{display:flex;gap:2px;border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:3px}
-.hm-kinds button{border:none;background:transparent;color:#9a9aa6;font:inherit;font-size:12.5px;padding:6px 12px;border-radius:7px;cursor:pointer}
-.hm-kinds button.active{background:rgba(255,255,255,.12);color:#fff}
-.hm-model{border:1px solid rgba(255,255,255,.12);background:transparent;color:#d8d8e0;font:inherit;font-size:12.5px;padding:8px 14px;border-radius:10px;cursor:pointer}
-.hm-spacer{flex:1}
-.hm-send{width:38px;height:38px;border:none;border-radius:50%;cursor:pointer;color:#fff;font-size:15px;background:linear-gradient(135deg,#6d8dff,#a06ee8)}
-.hm-sec{max-width:880px;margin:44px auto 0}
-.hm-sec h2{font-size:16px;margin:0}
-.hm-sec-sub{color:#7c7c88;font-size:12.5px;margin:4px 0 0}
-.hm-list{display:flex;flex-direction:column;gap:8px;margin-top:14px}
-.hm-row{display:flex;align-items:center;gap:14px;text-align:left;cursor:pointer;font:inherit;color:inherit;background:rgba(22,22,29,.85);border:1px solid rgba(255,255,255,.09);border-radius:14px;padding:12px 16px}
-.hm-row:hover{border-color:rgba(255,255,255,.2)}
-.hm-thumb{width:52px;height:38px;border-radius:9px;flex:none;display:grid;place-items:center;color:#9a9aa6}
-.hm-thumb.plus{border:1px dashed rgba(255,255,255,.25);background:transparent}
-.hm-row-text{flex:1;min-width:0}
-.hm-row-text strong{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.hm-row-text small{color:#7c7c88;font-size:12px}
-.hm-row-arrow{color:#6d6d78}
-.hm-assets-empty{display:block;width:100%;margin-top:14px;padding:34px;cursor:pointer;font:inherit;color:#8a8a96;background:transparent;border:1px dashed rgba(255,255,255,.16);border-radius:14px}
-.hm-assets-empty:hover{color:#fff;border-color:rgba(255,255,255,.3)}
-@media(max-width:820px){.hm-side{display:none}.hm-main{padding:36px 18px}.hm-greet{font-size:26px}}
+/* Home — Muse 版三段单列：顶栏 / 问候创作框 / 项目网格 */
+.hm {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  background: #0a0b0d;
+  color: #f4f4f5;
+  font: 14px/1.55 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+}
+.hm button { font: inherit; }
+.hm svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+
+.hm-topbar {
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+}
+.hm-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.hm-brand strong { font-size: 15px; font-weight: 650; white-space: nowrap; }
+.hm-logo {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: #f4f4f5;
+  color: #111114;
+}
+.hm-logo svg { width: 19px; height: 19px; stroke-width: 2; }
+.hm-top-actions { display: flex; align-items: center; gap: 10px; }
+.hm-top-btn {
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 13px;
+  border: 1px solid rgba(255,255,255,.09);
+  border-radius: 12px;
+  background: #1a1c20;
+  color: #f4f4f5;
+  font-size: 14px;
+  cursor: pointer;
+}
+.hm-top-btn:hover { border-color: rgba(255,255,255,.18); background: #202329; }
+.hm-top-btn kbd {
+  font: 11px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: #8e8e97;
+}
+.hm-version {
+  font: 11px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: #777780;
+}
+
+.hm-main {
+  width: min(1152px, calc(100% - 40px));
+  margin: 0 auto;
+  padding: 48px 0 72px;
+  text-align: left;
+}
+.hm-main h1 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.35;
+  font-weight: 650;
+  letter-spacing: -.01em;
+}
+.hm-subtitle { margin: 8px 0 0; color: #a1a1aa; font-size: 14px; }
+
+.hm-compose {
+  margin-top: 20px;
+  min-height: 156px;
+  padding: 16px;
+  border: 1px solid rgba(255,255,255,.09);
+  border-radius: 16px;
+  background: #131417;
+  box-shadow: 0 8px 28px rgba(0,0,0,.45);
+}
+.hm-compose textarea {
+  display: block;
+  width: 100%;
+  height: 72px;
+  padding: 0;
+  resize: none;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #f4f4f5;
+  font: 15px/24px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+}
+.hm-compose textarea::placeholder { color: #777780; }
+.hm-compose-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+.hm-modes {
+  display: flex;
+  height: 40px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #0d0e10;
+}
+.hm-modes button {
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #a1a1aa;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.hm-modes button:hover { color: #f4f4f5; }
+.hm-modes button.active { background: #f4f4f5; color: #111114; }
+.hm-channel {
+  color: #8e8e97;
+  font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: nowrap;
+}
+.hm-spacer { flex: 1; min-width: 8px; }
+.hm-send {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: #f4f4f5;
+  color: #111114;
+  cursor: pointer;
+}
+.hm-send:hover { background: #fff; }
+.hm-send svg { width: 17px; height: 17px; stroke-width: 2; transform: translate(-1px, 1px); }
+
+.hm-projects { margin-top: 40px; }
+.hm-projects-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.hm-projects-head h2 { margin: 0; font-size: 16px; line-height: 1.4; font-weight: 650; }
+.hm-project-actions { display: flex; gap: 12px; }
+.hm-file { display: none; }
+.hm-import,
+.hm-new {
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.hm-import {
+  border: 1px solid rgba(255,255,255,.09);
+  background: #1a1c20;
+  color: #f4f4f5;
+}
+.hm-import:hover { border-color: rgba(255,255,255,.18); background: #202329; }
+.hm-new {
+  border: 1px solid #f4f4f5;
+  background: #f4f4f5;
+  color: #111114;
+  font-weight: 650;
+}
+.hm-new:hover { background: #fff; }
+
+.hm-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+.hm-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.09);
+  border-radius: 16px;
+  background: #131417;
+  cursor: pointer;
+  transition: transform .18s ease, border-color .18s ease;
+}
+.hm-card:hover,
+.hm-card:focus-visible {
+  transform: translateY(-4px);
+  border-color: rgba(255,255,255,.18);
+  outline: 0;
+}
+.hm-cover { position: relative; height: 160px; }
+.hm-badge {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: rgba(0,0,0,.55);
+  color: #f4f4f5;
+  font: 10px/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.hm-delete {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: 9px;
+  background: rgba(0,0,0,.48);
+  color: #f4f4f5;
+  font-size: 15px;
+  line-height: 1;
+  opacity: 0;
+  cursor: pointer;
+}
+.hm-card:hover .hm-delete,
+.hm-card:focus-within .hm-delete { opacity: 1; }
+.hm-delete.confirm { color: #fda4af; font-size: 11px; }
+.hm-card-info { padding: 16px; }
+.hm-card-info h3 {
+  margin: 0;
+  overflow: hidden;
+  color: #f4f4f5;
+  font-size: 15px;
+  line-height: 1.45;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hm-card-info > p {
+  margin: 4px 0 0;
+  color: #8e8e97;
+  font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.hm-progress {
+  height: 6px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(190,210,255,.14);
+}
+.hm-progress i { display: block; height: 100%; border-radius: inherit; background: #f4f4f5; }
+.hm-card-info .hm-recent {
+  display: -webkit-box;
+  margin-top: 10px;
+  overflow: hidden;
+  color: #a1a1aa;
+  font: 12px/1.55 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.hm-empty {
+  margin: 16px 0 0;
+  color: #a1a1aa;
+  font-size: 14px;
+  text-align: center;
+}
+
+@media (max-width: 1023px) {
+  .hm-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 767px) {
+  .hm-version { display: none; }
+  .hm-main { padding-top: 32px; }
+  .hm-channel { display: none; }
+}
+@media (max-width: 639px) {
+  .hm-topbar { padding: 0 12px; }
+  .hm-top-btn { width: 36px; padding: 0; justify-content: center; }
+  .hm-top-btn span,
+  .hm-top-btn kbd { display: none; }
+  .hm-main { width: calc(100% - 24px); }
+  .hm-grid { grid-template-columns: 1fr; }
+  .hm-compose-bar { flex-wrap: wrap; }
+  .hm-modes { max-width: 100%; overflow-x: auto; }
+  .hm-send { margin-left: auto; }
+  .hm-projects-head { align-items: flex-start; }
+  .hm-project-actions { gap: 8px; }
+  .hm-import,
+  .hm-new { padding: 0 11px; }
+}

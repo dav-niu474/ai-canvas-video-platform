@@ -128,6 +128,26 @@ export default function App() {
     setStore(s => ({ ...s, projects: [p, ...s.projects] })); setOpenId(p.id); setMode('canvas'); setLibraryTab(null); setSelectedId('')
     say('已从模板创建：' + name)
   }
+  const importProject = (raw: unknown) => {
+    const candidate = raw && typeof raw === 'object'
+      ? ((raw as { project?: unknown }).project ?? raw)
+      : null
+    if (!candidate || typeof candidate !== 'object' || !Array.isArray((candidate as Project).nodes)) {
+      say('导入失败：请选择导出的画布 JSON 文件')
+      return
+    }
+    const source = candidate as Project
+    const p = normalizeProject({
+      ...source,
+      id: uid(),
+      name: typeof source.name === 'string' && source.name.trim() ? source.name : '导入的画布',
+      hue: typeof source.hue === 'number' ? source.hue : 222,
+      updatedAt: Date.now(),
+    })
+    setStore(s => ({ ...s, projects: [p, ...s.projects] }))
+    setOpenId(p.id); setMode('canvas'); setSelectedId('')
+    say('已导入画布：' + p.name)
+  }
   const applyTemplate = (t: Template, replace: boolean) => {
     const data = instantiateTemplate(t, store.defaults)
     if (replace && project) {
@@ -249,11 +269,14 @@ export default function App() {
 
   if (!project) return (
     <div className="app">
-      <Home projects={store.projects}
+      <Home projects={store.projects} providers={store.providers} defaults={store.defaults}
         onOpen={id => { setOpenId(id); setMode('canvas'); setSelectedId('') }}
         onCreate={() => createProject()}
         onDelete={id => setStore(s => ({ ...s, projects: s.projects.filter(p => p.id !== id) }))}
-        onTemplate={templateProject} onOpenLibrary={setLibraryTab} />
+        onTemplate={templateProject}
+        onSearch={() => setShowCmd(true)}
+        onProviders={() => setShowProvider(true)}
+        onImport={importProject} />
       {library}
       {providerModal}
       {showCmd && <CommandPalette onClose={() => setShowCmd(false)} items={cmdItems} />}
