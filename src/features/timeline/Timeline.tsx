@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Clip, Project, Track } from '../types'
-import { uid } from '../types'
+import type { Clip, Project, Track } from '../../types'
+import { uid } from '../../types'
 import './Timeline.css'
 
 interface Props {

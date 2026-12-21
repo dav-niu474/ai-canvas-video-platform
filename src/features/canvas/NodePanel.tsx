@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   CNode, Project, Provider, Defaults, NODE_LABEL, KIND_LABEL, nodeKind, uid,
-} from '../types'
+} from '../../types'
 import './NodePanel.css'
 
 export interface NodePanelProps {

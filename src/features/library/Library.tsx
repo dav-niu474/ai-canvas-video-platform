@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react'
-import type { Project } from '../types'
+import type { Project } from '../../types'
 import {
   Template, Asset, PRESET_TEMPLATES, PRESET_ASSETS,
   templateDuration, projectToTemplate, loadLib, saveLib, LibStore,
-} from '../library'
+} from './data'
 import './Library.css'
 
 interface Props {

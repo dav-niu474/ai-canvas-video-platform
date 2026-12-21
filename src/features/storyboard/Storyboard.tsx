@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import type { Clip, Defaults, Project } from '../types'
-import { uid, channelFor } from '../types'
+import type { Clip, Defaults, Project } from '../../types'
+import { uid, channelFor } from '../../types'
 import './Storyboard.css'
 
 interface Props {

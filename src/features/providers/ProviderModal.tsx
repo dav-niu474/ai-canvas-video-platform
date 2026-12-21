@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   KIND_LABEL, PRESET_PROVIDERS, VALIDATION_PROVIDER, uid,
   type Defaults, type Kind, type Provider,
-} from '../types'
+} from '../../types'
 import './ProviderModal.css'
 
 interface Props {

@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
-import type { Defaults, Kind, Project, Provider, TemplateSpec } from '../types'
-import { channelFor } from '../types'
+import type { Defaults, Kind, Project, Provider, TemplateSpec } from '../../types'
+import { channelFor } from '../../types'
 import './Home.css'
 
 interface Props {

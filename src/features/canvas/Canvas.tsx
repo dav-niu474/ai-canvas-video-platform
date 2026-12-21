@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Project, CNode, CEdge, Clip, Defaults, NodeType, NODE_LABEL, nodeKind, channelFor, uid,
-} from '../types'
+} from '../../types'
 import './Canvas.css'
 
 export interface CanvasProps {

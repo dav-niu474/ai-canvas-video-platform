@@ -11,3 +11,6 @@ dist/
 coverage/
 .DS_Store
 *.tsbuildinfo
+
+# 本地验收截图，不入仓
+screenshots/

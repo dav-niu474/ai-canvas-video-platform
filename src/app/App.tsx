@@ -1,78 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import {
-  Project, Provider, Defaults, Kind, TemplateSpec, seedProject, uid,
-  VALIDATION_PROVIDER, DEFAULT_DEFAULTS,
-} from './types'
-import Home from './components/Home'
-import Canvas from './components/Canvas'
-import NodePanel from './components/NodePanel'
-import Storyboard from './components/Storyboard'
-import Timeline from './components/Timeline'
-import ProviderModal from './components/ProviderModal'
-import AgentDrawer from './components/AgentDrawer'
-import CommandPalette from './components/CommandPalette'
-import Library from './components/Library'
-import { Template, Asset, instantiateTemplate } from './library'
+import { type Project, type TemplateSpec, seedProject, uid } from '../types'
+import { LS, loadStore, normalizeProject, type Store } from '../lib/store'
+import Home from '../features/home/Home'
+import Canvas from '../features/canvas/Canvas'
+import NodePanel from '../features/canvas/NodePanel'
+import Storyboard from '../features/storyboard/Storyboard'
+import Timeline from '../features/timeline/Timeline'
+import ProviderModal from '../features/providers/ProviderModal'
+import AgentDrawer from '../features/agent/AgentDrawer'
+import CommandPalette from '../components/CommandPalette'
+import Library from '../features/library/Library'
+import { Template, Asset, instantiateTemplate } from '../features/library/data'
 
 type Mode = 'canvas' | 'storyboard' | 'timeline'
-const LS = 'ai-canvas-v3'
-interface Store { projects: Project[]; providers: Provider[]; defaults: Defaults }
-const KINDS: Kind[] = ['text', 'image', 'video', 'audio']
-
-function normalizeProject(p: Project): Project {
-  const nodes = (Array.isArray(p?.nodes) ? p.nodes : []).map(n => ({
-    ...n,
-    takes: Array.isArray(n.takes) ? n.takes : [],
-    annotations: Array.isArray(n.annotations) ? n.annotations : [],
-    versions: Array.isArray(n.versions) ? n.versions : [],
-    // 上次会话未完成的生成不会继续，加载时重置为待生成，避免永久卡在排队/生成中
-    status: n.status === 'queued' || n.status === 'generating' ? 'idle' as const : (n.status ?? 'idle'),
-  }))
-  return {
-    ...p, nodes,
-    edges: Array.isArray(p?.edges) ? p.edges : [],
-    clips: Array.isArray(p?.clips) ? p.clips : [],
-  }
-}
-
-function load(): Store {
-  try {
-    const raw = localStorage.getItem(LS)
-    if (raw) {
-      const s = JSON.parse(raw)
-      // 空项目数组是合法状态（用户删光了项目），不复活种子项目
-      if (s && Array.isArray(s.projects)) {
-        const projects = s.projects.map(normalizeProject)
-        let providers: Provider[] = Array.isArray(s.providers)
-          ? s.providers.filter((p: Provider) => p && typeof p.id === 'string')
-            .map((p: Provider) => ({ ...p, models: Array.isArray(p.models) ? p.models : [] }))
-          : []
-        if (!providers.some(p => p.id === VALIDATION_PROVIDER.id)) {
-          providers = [VALIDATION_PROVIDER, ...providers]
-        }
-        const rawDefaults = (s.defaults && typeof s.defaults === 'object') ? s.defaults : {}
-        const defaults = { ...DEFAULT_DEFAULTS }
-        for (const kind of KINDS) {
-          const v = rawDefaults[kind]
-          if (typeof v === 'string') {
-            const i = v.indexOf('|')
-            const pid = i > 0 ? v.slice(0, i) : ''
-            const model = i > 0 ? v.slice(i + 1) : ''
-            // 默认指向不存在的供应商/模型时回退验证通道
-            if (providers.some(p => p.id === pid && p.models.some(m => m.name === model && m.kind === kind))) {
-              defaults[kind] = v
-            }
-          }
-        }
-        return { projects, providers, defaults }
-      }
-    }
-  } catch { /* 解析失败才回退种子 */ }
-  return { projects: [seedProject()], providers: [VALIDATION_PROVIDER], defaults: DEFAULT_DEFAULTS }
-}
 
 export default function App() {
-  const [store, setStore] = useState<Store>(load)
+  const [store, setStore] = useState<Store>(loadStore)
   const [openId, setOpenId] = useState('')
   const [mode, setMode] = useState<Mode>('canvas')
   const [selectedId, setSelectedId] = useState('')
@@ -186,17 +129,18 @@ export default function App() {
     setSelectedId(node.id); setMode('canvas'); setLibraryTab(null)
     say(selected && a.cat !== '提示词' ? '素材已插入并连到「' + selected.title + '」作参考' : '素材已插入画布：' + a.name)
   }
-  const generateNode = (nodeId: string, qty = 1, silent = false, delayMs = 0) => {
-    if (!project) return
-    const n = project.nodes.find(x => x.id === nodeId); if (!n) return
+  const generateNode = (nodeId: string, qty = 1, silent = false, delayMs = 0): Promise<{ ok: boolean; error?: string }> => {
+    if (!project) return Promise.resolve({ ok: false, error: '未打开项目' })
+    const n = project.nodes.find(x => x.id === nodeId)
+    if (!n) return Promise.resolve({ ok: false, error: '节点不存在' })
     if (n.type === 'sticky' || n.type === 'group') {
       if (!silent) say('便签 / 组节点不参与生成')
-      return
+      return Promise.resolve({ ok: false, error: '便签 / 组节点不参与生成' })
     }
     const genKey = project.id + ':' + nodeId
     if (generatingRef.current.has(genKey) || n.status === 'queued' || n.status === 'generating') {
       if (!silent) say('该节点正在生成中，请勿重复提交')
-      return
+      return Promise.resolve({ ok: false, error: '正在生成中' })
     }
     const count = Math.min(4, Math.max(1, Math.round(qty) || 1))
     generatingRef.current.add(genKey)
@@ -205,18 +149,28 @@ export default function App() {
     const patch = (fn: (x: Project['nodes'][0]) => Project['nodes'][0]) =>
       setStore(s => ({ ...s, projects: s.projects.map(p => p.id === pid ? { ...p, nodes: p.nodes.map(x => x.id === nodeId ? fn(x) : x) } : p) }))
     patch(x => ({ ...x, status: 'queued' }))
-    window.setTimeout(() => { setQueue(q => q.map(x => x.id === qid ? { ...x, state: '生成中' } : x)); patch(x => ({ ...x, status: 'generating' })) }, 500 + delayMs)
-    window.setTimeout(() => {
-      generatingRef.current.delete(genKey)
-      setQueue(q => q.map(x => x.id === qid ? { ...x, state: '完成 · 验证样例' } : x))
-      patch(x => {
-        const takes = Array.from({ length: count }, (_, i) => ({ id: uid(), label: 'Take ' + (x.takes.length + i + 1), hue: (x.order * 47 + i * 40 + 210) % 360, createdAt: Date.now() }))
-        return { ...x, status: 'done', takes: [...x.takes, ...takes], starTakeId: x.starTakeId || takes[0].id,
-          content: x.content || '验证样例：' + (x.prompt || x.title),
-          versions: [...x.versions, new Date().toLocaleTimeString() + ` 生成 ${count} 个 Take（验证通道）`] }
-      })
-      window.setTimeout(() => setQueue(q => q.filter(x => x.id !== qid)), 3200)
-    }, 1800 + delayMs)
+    return new Promise(resolve => {
+      window.setTimeout(() => { setQueue(q => q.map(x => x.id === qid ? { ...x, state: '生成中' } : x)); patch(x => ({ ...x, status: 'generating' })) }, 500 + delayMs)
+      window.setTimeout(() => {
+        generatingRef.current.delete(genKey)
+        if (!(n.prompt || n.content).trim()) {
+          setQueue(q => q.map(x => x.id === qid ? { ...x, state: '失败 · 提示词为空' } : x))
+          patch(x => ({ ...x, status: 'failed' }))
+          window.setTimeout(() => setQueue(q => q.filter(x => x.id !== qid)), 4200)
+          resolve({ ok: false, error: '提示词为空，补齐提示词后可重试' })
+          return
+        }
+        setQueue(q => q.map(x => x.id === qid ? { ...x, state: '完成 · 验证样例' } : x))
+        patch(x => {
+          const takes = Array.from({ length: count }, (_, i) => ({ id: uid(), label: 'Take ' + (x.takes.length + i + 1), hue: (x.order * 47 + i * 40 + 210) % 360, createdAt: Date.now() }))
+          return { ...x, status: 'done', takes: [...x.takes, ...takes], starTakeId: x.starTakeId || takes[0].id,
+            content: x.content || '验证样例：' + (x.prompt || x.title),
+            versions: [...x.versions, new Date().toLocaleTimeString() + ` 生成 ${count} 个 Take（验证通道）`] }
+        })
+        window.setTimeout(() => setQueue(q => q.filter(x => x.id !== qid)), 3200)
+        resolve({ ok: true })
+      }, 1800 + delayMs)
+    })
   }
   const runAll = () => {
     if (!project) { say('先打开或新建一个项目再运行'); return }
@@ -355,7 +309,10 @@ export default function App() {
       </main>
       {library}
       {providerModal}
-      {showAgent && <AgentDrawer project={project} defaults={store.defaults} onClose={() => setShowAgent(false)}
+      {showAgent && <AgentDrawer project={project} providers={store.providers} defaults={store.defaults}
+        selectedId={selectedId} viewMode={mode} onClose={() => setShowAgent(false)}
+        onOpenProviders={() => setShowProvider(true)}
+        onGenerateNode={id => generateNode(id, 1, true)}
         onApplyProject={p => { updateProject(p); say('Agent 提案已应用，可在画布查看') }} />}
       {showCmd && <CommandPalette onClose={() => setShowCmd(false)} items={cmdItems} />}
       {toast && <div className="toast">{toast}</div>}

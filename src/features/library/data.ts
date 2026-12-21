@@ -1,6 +1,6 @@
 import {
   CNode, CEdge, Clip, Project, NodeType, Defaults, uid, nodeKind, channelFor,
-} from './types'
+} from '../../types'
 
 /* ================= 模板库 ================= */
 export const TEMPLATE_CATS = ['全部', '短剧', '广告', 'MV', '动画', '纪录片', '带货', '知识讲解', '我的模板'] as const
